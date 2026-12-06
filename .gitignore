@@ -34,6 +34,7 @@ data/*
 *.gif
 *.webp
 runs/
+reportes/
 
 # --- Editor y sistema ---
 .vscode/
