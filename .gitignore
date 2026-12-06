@@ -1,0 +1,43 @@
+# --- Entorno de Python ---
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ipynb_checkpoints/
+
+# --- Secretos y configuracion local ---
+.env
+.env.*
+!.env.example
+
+# --- Modelos (pesos descargados por ultralytics, p. ej. yolov8n.pt) ---
+*.pt
+*.pth
+*.onnx
+*.engine
+
+# --- Datos: nunca subir videos, imagenes ni registros ---
+data/*
+!data/.gitkeep
+*.csv
+*.mp4
+*.avi
+*.mov
+*.mkv
+*.wmv
+*.jpg
+*.jpeg
+*.png
+*.bmp
+*.gif
+*.webp
+runs/
+
+# --- Editor y sistema ---
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+.DS_Store
