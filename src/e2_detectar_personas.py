@@ -29,9 +29,12 @@ TECLA_ESC = 27
 COLOR_CAJA = (0, 200, 255)     # BGR (naranjo)
 
 
-def detectar_personas(modelo: YOLO, frame, confianza: float) -> list[tuple[int, int, int, int, float]]:
-    """Devuelve una lista de (x1, y1, x2, y2, confianza) de las personas detectadas."""
-    resultado = modelo.predict(frame, classes=[CLASE_PERSONA], conf=confianza, verbose=False)[0]
+def detectar_personas(modelo: YOLO, frame, confianza: float,
+                      tamano: int | None = None) -> list[tuple[int, int, int, int, float]]:
+    """Devuelve una lista de (x1, y1, x2, y2, confianza) de las personas detectadas.
+    tamano: lado de la imagen para el modelo (None = 640, el del modelo)."""
+    opciones = {"imgsz": tamano} if tamano else {}
+    resultado = modelo.predict(frame, classes=[CLASE_PERSONA], conf=confianza, verbose=False, **opciones)[0]
     personas = []
     for caja, conf in zip(resultado.boxes.xyxy.tolist(), resultado.boxes.conf.tolist()):
         x1, y1, x2, y2 = map(int, caja)

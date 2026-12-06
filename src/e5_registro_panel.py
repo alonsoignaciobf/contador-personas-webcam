@@ -38,9 +38,11 @@ COLOR_PANEL = (40, 40, 40)
 COLOR_TEXTO = (255, 255, 255)
 
 
-def dibujar_panel(frame, registro: RegistroEventos, linea: LineaVirtual, fps: float, n_ultimos: int) -> None:
+def dibujar_panel(frame, registro: RegistroEventos, linea: LineaVirtual, fps: float, n_ultimos: int,
+                  fps_deteccion: float | None = None) -> None:
     """Panel semitransparente arriba a la izquierda. Texto sin tildes (putText no las dibuja)."""
-    renglones = [f"FPS {fps:.1f}", f"TOTAL: {linea.total}"]
+    fps_txt = f"FPS {fps:.1f}" if fps_deteccion is None else f"FPS video {fps:.1f} | deteccion {fps_deteccion:.1f}"
+    renglones = [fps_txt, f"TOTAL: {linea.total}"]
     conteo = registro.resumen().por_direccion
     renglones += [f"  {d}: {conteo.get(d, 0)}" for d in linea.sentidos]
     renglones.append("Ultimos cruces:")

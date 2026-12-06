@@ -36,6 +36,7 @@ class DatosSesion:
     sentidos: tuple[str, str]
     modelo: str = ""
     confianza: float | None = None
+    tamano: int | None = None            # lado de la imagen que uso el modelo
     notas: list[str] = field(default_factory=list)
 
 
@@ -125,6 +126,8 @@ def generar_pdf(registro: RegistroEventos, sesion: DatosSesion, ruta: Path,
              ["Sentidos", f"{sesion.sentidos[0]} (flecha) / {sesion.sentidos[1]}"]]
     if sesion.modelo:
         datos.append(["Modelo", sesion.modelo])
+    if sesion.tamano:
+        datos.append(["Tamaño de imagen del modelo", f"{sesion.tamano} px"])
     if sesion.confianza is not None:
         datos.append(["Confianza mínima", f"{sesion.confianza:.2f}".replace(".", ",")])
     h += [Paragraph("Datos de la sesión", estilos["Heading2"]), _tabla(datos, [5 * cm, 11 * cm])]

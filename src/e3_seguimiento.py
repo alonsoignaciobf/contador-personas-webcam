@@ -43,10 +43,14 @@ class PersonaSeguida:
         return ((self.x1 + self.x2) / 2, (self.y1 + self.y2) / 2)
 
 
-def seguir_personas(modelo: YOLO, frame, confianza: float, seguidor: str = SEGUIDOR) -> list[PersonaSeguida]:
-    """Detecta y sigue personas. Solo devuelve las que ya tienen id asignado."""
+def seguir_personas(modelo: YOLO, frame, confianza: float, seguidor: str = SEGUIDOR,
+                    tamano: int | None = None) -> list[PersonaSeguida]:
+    """Detecta y sigue personas. Solo devuelve las que ya tienen id asignado.
+    tamano: lado de la imagen que usa el modelo (ej. 320). Mas chico = mas rapido pero
+    detecta peor a las personas lejanas. None = el del modelo (640)."""
+    opciones = {"imgsz": tamano} if tamano else {}
     resultado = modelo.track(frame, persist=True, classes=[CLASE_PERSONA], conf=confianza,
-                             tracker=seguidor, verbose=False)[0]
+                             tracker=seguidor, verbose=False, **opciones)[0]
     cajas = resultado.boxes
     if cajas is None or cajas.id is None:
         return []
