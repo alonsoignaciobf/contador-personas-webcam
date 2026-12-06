@@ -1,0 +1,58 @@
+# Guía de prueba en terreno (puerta de una sala)
+
+Cómo usar el contador para contar cuántas personas pasan por una puerta y a qué hora, y cómo validar el resultado contra un conteo manual (etapa E7).
+
+## 1. Antes de la prueba
+
+- **Permiso y aviso.** Pide autorización al profesor o encargado del lugar y pon un aviso visible en la puerta, por ejemplo: *"Se está probando un contador automático de personas. No se graban imágenes ni video; solo se registran horas y cantidades."* No somos abogados: si hay dudas sobre permisos o datos personales, que las resuelva el responsable del lugar.
+- **Energía.** Conecta el notebook al cargador y desactiva la suspensión mientras dure la prueba. El reporte se guarda al cerrar el programa: si el equipo se apaga de golpe, se pierden los datos de esa sesión.
+
+## 2. Ubicar la cámara
+
+- Que la cámara vea a las personas **de cuerpo entero o casi** al pasar por la puerta, desde un costado o en diagonal, y sin contraluz (no apuntar a una ventana).
+- Las personas deben **atravesar** la línea en la imagen. Si en la imagen caminan de lado a lado, usa una línea vertical (la que viene por defecto). Si caminan hacia la cámara o alejándose, usa una línea horizontal.
+
+## 3. Ejecutar
+
+Desde la carpeta del proyecto, en la terminal de VS Code (PowerShell):
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+python src/contador_personas.py
+```
+
+Ejemplos de opciones:
+
+```powershell
+python src/contador_personas.py --linea 0,0.6,1,0.6       # línea horizontal al 60 % del alto
+python src/contador_personas.py --sentidos sale,entra     # invierte los nombres de los sentidos
+python src/contador_personas.py --intervalo 10            # resumen cada 10 minutos
+python src/contador_personas.py --exportar                # además guarda un CSV para Excel
+```
+
+La flecha dibujada en la línea apunta hacia el primer sentido (`entra` por defecto). **Antes de empezar, cruza tú mismo una vez** y revisa que el panel sume en el sentido correcto; si sale al revés, reinicia con `--sentidos sale,entra`.
+
+Para terminar: **ESC** en la ventana (o cerrar la ventana, o Ctrl+C en la terminal). Se imprime el resumen y se guarda el PDF en `reportes/` (con `--exportar`, también el CSV). La carpeta `reportes/` no se sube a GitHub.
+
+## 4. Validar contra un conteo manual (E7)
+
+1. Mientras corre el programa, otra persona cuenta a mano los cruces de cada sentido en bloques de 15 minutos (con un contador de clicks o en papel).
+2. Al cerrar, compara con la tabla "Cruces por intervalo" del PDF (usa `--intervalo 15`).
+3. Anota los resultados:
+
+| Bloque | Manual entra | Sistema entra | Manual sale | Sistema sale |
+|---|---|---|---|---|
+| 10:00–10:15 | | | | |
+| 10:15–10:30 | | | | |
+
+Error por bloque y sentido: `|sistema − manual| / manual × 100 %`. Reporta el error medido tal cual, junto con las condiciones (luz, ubicación de la cámara, si pasaban en grupo). Los valores de `--confianza` y la ubicación de la línea son puntos de partida, no están calibrados: ajústalos según lo que midas.
+
+## 5. Problemas frecuentes
+
+| Problema | Qué hacer |
+|---|---|
+| FPS muy bajos (menos de ~5) | Las personas pueden "saltar" la línea entre cuadros. Cierra otros programas; prueba con la cámara más lejos para que la persona tarde más en cruzar. |
+| Cuenta de más | Si el seguidor pierde a una persona y le da un id nuevo justo en la línea, puede contarla dos veces. Aleja la línea de los bordes de la imagen y de objetos que tapen. |
+| Cuenta de menos | Personas en grupo se tapan entre sí. Pon la cámara más alta o más de lado. Baja `--confianza` (ej. 0.3) si no detecta personas lejanas. |
+| No abre la cámara | Revisa Configuración > Privacidad > Cámara en Windows, o prueba `--camara 1`. |
+| La ventana no responde a ESC | Haz clic en la ventana antes de presionar ESC. |

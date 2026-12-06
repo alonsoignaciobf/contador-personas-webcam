@@ -1,38 +1,44 @@
 # Contador de personas con webcam
 
-Sistema de visión por computador que **cuenta cuántas personas cruzan una línea virtual** y **en qué horario lo hacen**, usando solo una webcam común.
+Sistema de visión por computador que **cuenta cuántas personas cruzan una línea virtual**, **en qué sentido** y **a qué hora**, usando solo una webcam común. Al cerrar, genera un **reporte PDF** con el resumen por intervalo de tiempo.
 
 Es la base de un objetivo mayor: **cronometrar corredores en carreras de 3 y 6 km** usando webcams en la partida y en la meta, sin chips ni hardware especial.
 
-> Estado: 🚧 en desarrollo (etapa E0: configuración del repositorio y del entorno).
+> Estado: prototipo funcional (etapas E1 a E6). Falta validarlo en terreno contra un conteo manual (E7).
 
-## Cómo funciona (planificado)
+## Cómo funciona
 
 1. **Detección**: YOLOv8n (modelo liviano, corre en CPU) encuentra personas en cada cuadro.
-2. **Seguimiento**: ByteTrack asigna un ID a cada persona entre cuadros.
-3. **Conteo**: cuando un ID cruza la línea virtual, se registra el cruce con su hora.
-4. **Registro**: los cruces se guardan en CSV para analizarlos después.
+2. **Seguimiento**: ByteTrack asigna un id a cada persona entre cuadros.
+3. **Conteo**: cuando el centro de una persona cruza la línea virtual entre dos cuadros, se registra un cruce con su sentido. Cada id se cuenta una sola vez.
+4. **Registro**: cada cruce se guarda en memoria con id, línea, sentido, hora (con milisegundos) y un campo de dorsal (para la etapa de carreras).
+5. **Reporte**: al cerrar se imprime un resumen y se guarda un PDF (y, opcional, un CSV para Excel).
 
 ## Privacidad
 
-- El sistema **no guarda imágenes, video ni rostros**: solo procesa los cuadros en memoria.
-- Solo se registran datos agregados (hora del cruce, sentido, conteo).
-- Los datos generados (`data/`, `*.csv`) y los videos están excluidos del repositorio.
+- El sistema **no guarda imágenes, video ni rostros**: solo procesa los cuadros en memoria. No hay reconocimiento facial.
+- Solo se registran horas, sentidos y conteos.
+- Los reportes (`reportes/`), los datos (`data/`, `*.csv`) y los videos están excluidos del repositorio.
 
 ## Tecnologías
 
-- Python 3.12
-- OpenCV
-- Ultralytics (YOLOv8 + ByteTrack)
-- PyTorch (CPU)
+Python 3.12 · OpenCV · Ultralytics (YOLOv8 + ByteTrack) · PyTorch (CPU) · ReportLab · pytest
 
 ## Estructura
 
 ```
-├── src/        código fuente
-├── tests/      pruebas
-├── docs/       documentación del proyecto
-├── data/       datos locales (no se suben al repositorio)
+├── src/
+│   ├── e1_camara_fps.py          E1: webcam con FPS
+│   ├── e2_detectar_personas.py   E2: detección de personas
+│   ├── e3_seguimiento.py         E3: seguimiento con id
+│   ├── e4_linea_conteo.py        E4: línea virtual, conteo y sentido
+│   ├── e5_registro_panel.py      E5: registro con hora y panel en pantalla
+│   ├── contador_personas.py      E6: programa completo con resumen y PDF
+│   ├── linea.py                  lógica de cruce de la línea
+│   ├── registro.py               eventos, resumen y CSV
+│   └── reporte_pdf.py            reporte PDF
+├── tests/                        pruebas con datos sintéticos y generador de video
+├── docs/                         guías (prueba en terreno)
 ├── requirements.txt
 └── README.md
 ```
@@ -48,21 +54,37 @@ python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 ```
 
-## Verificar el entorno
+## Uso
 
 ```powershell
-python src/verificar_entorno.py            # revisa librerías
-python src/verificar_entorno.py --camara   # además abre la webcam (ESC para salir)
+python src/contador_personas.py                    # webcam 0, línea vertical al centro
+python src/contador_personas.py --exportar         # además guarda un CSV
+python src/contador_personas.py --help             # todas las opciones
+```
+
+Se cierra con **ESC**. El reporte queda en `reportes/reporte_<fecha>_<hora>.pdf`. La guía para una prueba real está en [docs/prueba_lab.md](docs/prueba_lab.md).
+
+Cada etapa también se puede ejecutar por separado (`python src/e1_camara_fps.py`, etc.). Todos aceptan `--video archivo.mp4` en vez de la webcam.
+
+## Pruebas
+
+```powershell
+python -m pytest
+python tests/video_sintetico.py                                  # crea video_sintetico.mp4
+python src/contador_personas.py --video video_sintetico.mp4      # esperado: 3 cruces (2 entra, 1 sale)
 ```
 
 ## Hoja de ruta
 
 - [x] E0: repositorio y entorno
-- [ ] Captura de video desde webcam
-- [ ] Detección de personas
-- [ ] Seguimiento y línea virtual
-- [ ] Registro de cruces con hora en CSV
-- [ ] Adaptación a cronometraje de carreras
+- [x] E1: webcam con FPS
+- [x] E2: detección de personas
+- [x] E3: seguimiento con id
+- [x] E4: línea virtual con conteo y sentido
+- [x] E5: registro de cruces con hora y panel en pantalla
+- [x] E6: resumen al cerrar, reporte PDF y CSV opcional
+- [ ] E7: validación contra un conteo manual
+- [ ] E8: dos líneas (partida y meta) con reloj común e identificación de corredores
 
 ## Autor
 
