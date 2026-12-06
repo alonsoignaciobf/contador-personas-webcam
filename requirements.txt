@@ -6,3 +6,5 @@ ultralytics
 # ultralytics instala PyTorch como dependencia. En Windows, el paquete
 # "torch" que baja de PyPI es la version solo CPU, que es la que usamos ahora.
 lap                # lo necesita el seguimiento ByteTrack de ultralytics
+# --- Pruebas ---
+pytest
