@@ -1,7 +1,8 @@
 # Dependencias del proyecto (sin versiones fijas por ahora).
-# Al cerrar E0, congelar las versiones que realmente quedaron instaladas:
+# Para congelar las versiones que quedaron instaladas:
 #   python -m pip freeze > requirements-lock.txt
 opencv-python
 ultralytics
 # ultralytics instala PyTorch como dependencia. En Windows, el paquete
 # "torch" que baja de PyPI es la version solo CPU, que es la que usamos ahora.
+lap                # lo necesita el seguimiento ByteTrack de ultralytics
