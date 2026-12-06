@@ -1,0 +1,92 @@
+"""Genera un video sintetico para probar el contador sin webcam.
+
+Recorta personas de las imagenes de ejemplo que trae ultralytics (bus.jpg y
+zidane.jpg) y las mueve sobre un fondo liso:
+  - persona A cruza de izquierda a derecha  -> 1 cruce sentido 1 ("entra")
+  - persona B cruza de derecha a izquierda  -> 1 cruce sentido 2 ("sale")
+  - persona C llega a la linea y se devuelve -> 0 cruces
+  - persona D cruza de izquierda a derecha  -> 1 cruce sentido 1
+Esperado con la linea por defecto (vertical al centro): 3 cruces (2 entra, 1 sale).
+
+Uso:
+    python tests/video_sintetico.py --salida video_sintetico.mp4
+El .mp4 esta en .gitignore.
+"""
+
+import argparse
+import sys
+from pathlib import Path
+
+import cv2
+import numpy as np
+import ultralytics
+
+# --- Constantes ajustables ---
+ANCHO, ALTO = 640, 480
+FPS = 15
+SEGUNDOS = 14
+ALTO_PERSONA = 260              # pixeles
+COLOR_FONDO = (170, 175, 180)   # BGR
+
+
+def recortes_personas() -> list[np.ndarray]:
+    """Recortes fijos (x1, y1, x2, y2) de personas en las imagenes de ejemplo."""
+    assets = Path(ultralytics.__file__).parent / "assets"
+    bus = cv2.imread(str(assets / "bus.jpg"))
+    zidane = cv2.imread(str(assets / "zidane.jpg"))
+    cajas = [(bus, (50, 400, 245, 905)), (bus, (222, 405, 344, 857)),
+             (bus, (669, 392, 809, 877)), (zidane, (747, 41, 1141, 712))]
+    recortes = []
+    for img, (x1, y1, x2, y2) in cajas:
+        r = img[y1:y2, x1:x2]
+        escala = ALTO_PERSONA / r.shape[0]
+        recortes.append(cv2.resize(r, (int(r.shape[1] * escala), ALTO_PERSONA)))
+    return recortes
+
+
+def pegar(frame, recorte, cx: float, y_base: int) -> None:
+    """Pega el recorte centrado en cx, recortando lo que quede fuera del cuadro."""
+    h, w = recorte.shape[:2]
+    x1 = int(cx - w / 2)
+    y1 = y_base - h
+    fx1, fx2 = max(x1, 0), min(x1 + w, ANCHO)
+    if fx1 >= fx2:
+        return
+    frame[y1:y1 + h, fx1:fx2] = recorte[:, fx1 - x1:fx2 - x1]
+
+
+def posicion(t: float, t0: float, t1: float, x0: float, x1: float) -> float | None:
+    """Interpolacion lineal entre t0 y t1; None fuera de ese tramo."""
+    if t < t0 or t > t1:
+        return None
+    return x0 + (x1 - x0) * (t - t0) / (t1 - t0)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Genera un video sintetico de personas cruzando.")
+    parser.add_argument("--salida", default="video_sintetico.mp4", help="archivo .mp4 de salida")
+    args = parser.parse_args()
+
+    a, b, c, d = recortes_personas()
+    escritor = cv2.VideoWriter(args.salida, cv2.VideoWriter_fourcc(*"mp4v"), FPS, (ANCHO, ALTO))
+    for i in range(FPS * SEGUNDOS):
+        t = i / FPS
+        frame = np.full((ALTO, ANCHO, 3), COLOR_FONDO, np.uint8)
+        cv2.rectangle(frame, (0, 420), (ANCHO, ALTO), (120, 120, 120), -1)  # "piso"
+        # C: va hasta cerca de la linea y vuelve (no debe contar)
+        xc = posicion(t, 0.0, 3.0, -60, 270) or posicion(t, 3.0, 6.0, 270, -60)
+        tramos = [(a, posicion(t, 0.5, 5.0, -80, 720), 430),
+                  (b, posicion(t, 5.5, 9.5, 720, -80), 440),
+                  (c, xc, 425),
+                  (d, posicion(t, 9.5, 13.5, -80, 720), 435)]
+        for recorte, x, y_base in tramos:
+            if x is not None:
+                pegar(frame, recorte, x, y_base)
+        escritor.write(frame)
+    escritor.release()
+    print(f"Video sintetico guardado en {args.salida} ({SEGUNDOS} s a {FPS} FPS)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
