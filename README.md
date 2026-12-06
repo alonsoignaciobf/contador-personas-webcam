@@ -9,7 +9,7 @@ Es la base de un objetivo mayor: **cronometrar corredores en carreras de 3 y 6 k
 ## Cómo funciona
 
 1. **Detección**: YOLOv8n (modelo liviano, corre en CPU) encuentra personas en cada cuadro.
-2. **Seguimiento**: ByteTrack asigna un id a cada persona entre cuadros.
+2. **Seguimiento**: cada persona recibe un id que se mantiene entre cuadros. Por defecto se usa un seguidor simple por cercanía y velocidad, que funciona aunque la detección vaya a pocos FPS en CPU; también se puede usar ByteTrack (`--seguidor bytetrack`).
 3. **Conteo**: cuando el centro de una persona cruza la línea virtual entre dos cuadros, se registra un cruce con su sentido. Cada id se cuenta una sola vez.
 4. **Registro**: cada cruce se guarda en memoria con id, línea, sentido, hora (con milisegundos) y un campo de dorsal (para la etapa de carreras).
 5. **Reporte**: al cerrar se imprime un resumen y se guarda un PDF (y, opcional, un CSV para Excel).
@@ -35,6 +35,8 @@ Python 3.12 · OpenCV · Ultralytics (YOLOv8 + ByteTrack) · PyTorch (CPU) · Re
 │   ├── e5_registro_panel.py      E5: registro con hora y panel en pantalla
 │   ├── contador_personas.py      E6: programa completo con resumen y PDF
 │   ├── linea.py                  lógica de cruce de la línea
+│   ├── reasociar.py              ids estables aunque la detección vaya lenta
+│   ├── hilo_deteccion.py         detección en un hilo aparte (ventana fluida)
 │   ├── registro.py               eventos, resumen y CSV
 │   └── reporte_pdf.py            reporte PDF
 ├── tests/                        pruebas con datos sintéticos y generador de video
@@ -61,6 +63,8 @@ python src/contador_personas.py                    # webcam 0, línea vertical a
 python src/contador_personas.py --exportar         # además guarda un CSV
 python src/contador_personas.py --help             # todas las opciones
 ```
+
+La ventana se ve fluida porque la detección corre en un hilo aparte. Si la detección va lenta (el panel muestra "FPS deteccion"), el modelo trabaja por defecto con imágenes de 320 px; `--tamano 416` o `640` detecta mejor a personas lejanas pero es más lento.
 
 Se cierra con **ESC**. El reporte queda en `reportes/reporte_<fecha>_<hora>.pdf`. La guía para una prueba real está en [docs/prueba_lab.md](docs/prueba_lab.md).
 

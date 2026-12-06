@@ -28,6 +28,7 @@ python src/contador_personas.py --linea 0,0.6,1,0.6       # línea horizontal al
 python src/contador_personas.py --sentidos sale,entra     # invierte los nombres de los sentidos
 python src/contador_personas.py --intervalo 10            # resumen cada 10 minutos
 python src/contador_personas.py --exportar                # además guarda un CSV para Excel
+python src/contador_personas.py --tamano 416              # detecta mejor de lejos, pero más lento
 ```
 
 La flecha dibujada en la línea apunta hacia el primer sentido (`entra` por defecto). **Antes de empezar, cruza tú mismo una vez** y revisa que el panel sume en el sentido correcto; si sale al revés, reinicia con `--sentidos sale,entra`.
@@ -51,7 +52,7 @@ Error por bloque y sentido: `|sistema − manual| / manual × 100 %`. Reporta el
 
 | Problema | Qué hacer |
 |---|---|
-| FPS muy bajos (menos de ~5) | Las personas pueden "saltar" la línea entre cuadros. Cierra otros programas; prueba con la cámara más lejos para que la persona tarde más en cruzar. |
+| "FPS deteccion" muy bajo | El video se ve fluido igual, y el conteo aguanta detecciones lentas mientras la persona no avance más de ~0,8 veces su altura entre dos detecciones. Conecta el cargador (en batería Windows baja la velocidad), cierra otros programas y pon la cámara más lejos para que la persona tarde más en cruzar. Si aún es bajo, prueba `--tamano 256`. |
 | Cuenta de más | Si el seguidor pierde a una persona y le da un id nuevo justo en la línea, puede contarla dos veces. Aleja la línea de los bordes de la imagen y de objetos que tapen. |
 | Cuenta de menos | Personas en grupo se tapan entre sí. Pon la cámara más alta o más de lado. Baja `--confianza` (ej. 0.3) si no detecta personas lejanas. |
 | No abre la cámara | Revisa Configuración > Privacidad > Cámara en Windows, o prueba `--camara 1`. |
