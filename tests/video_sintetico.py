@@ -8,6 +8,9 @@ zidane.jpg) y las mueve sobre un fondo liso:
   - persona D cruza de izquierda a derecha  -> 1 cruce sentido 1
 Esperado con la linea por defecto (vertical al centro): 3 cruces (2 entra, 1 sale).
 
+Con --ida-vuelta hay una sola persona que entra y despues sale sin dejar de
+verse (camina hasta cerca del borde derecho y vuelve): 2 cruces (1 entra, 1 sale).
+
 Con --cerca las personas salen grandes y cortadas abajo, como pasa con la
 webcam de un notebook sobre una mesa (la caja de la persona toca el borde
 inferior). Se esperan los mismos 3 cruces.
@@ -15,6 +18,7 @@ inferior). Se esperan los mismos 3 cruces.
 Uso:
     python tests/video_sintetico.py --salida video_sintetico.mp4
     python tests/video_sintetico.py --cerca --salida video_cerca.mp4
+    python tests/video_sintetico.py --ida-vuelta --salida video_ida_vuelta.mp4
 El .mp4 esta en .gitignore.
 """
 
@@ -75,6 +79,8 @@ def main() -> int:
     parser.add_argument("--salida", default="video_sintetico.mp4", help="archivo .mp4 de salida")
     parser.add_argument("--cerca", action="store_true",
                         help="personas grandes y cortadas abajo, como con la webcam de un notebook")
+    parser.add_argument("--ida-vuelta", action="store_true",
+                        help="una persona entra y luego sale sin dejar de verse (2 cruces)")
     args = parser.parse_args()
 
     a, b, c, d = recortes_personas(ALTO_PERSONA_CERCA if args.cerca else ALTO_PERSONA)
@@ -86,8 +92,15 @@ def main() -> int:
         frame = np.full((ALTO, ANCHO, 3), COLOR_FONDO, np.uint8)
         cv2.rectangle(frame, (0, 420), (ANCHO, ALTO), (120, 120, 120), -1)  # "piso"
         # C: va hasta cerca de la linea y vuelve (no debe contar)
+        if args.ida_vuelta:
+            # A entra (va hasta x=520 sin salir de la imagen) y despues vuelve y sale por la izquierda
+            xa = posicion(t, 0.5, 4.5, -fuera, 520) or posicion(t, 4.5, 6.0, 520, 520) \
+                or posicion(t, 6.0, 10.0, 520, -fuera)
+            tramos = [(a, xa, 430 + bajar)]
+        else:
+            tramos = None
         xc = posicion(t, 0.0, 3.0, -60, 270) or posicion(t, 3.0, 6.0, 270, -60)
-        tramos = [(a, posicion(t, 0.5, 5.0, -fuera, ANCHO + fuera), 430 + bajar),
+        tramos = tramos or [(a, posicion(t, 0.5, 5.0, -fuera, ANCHO + fuera), 430 + bajar),
                   (b, posicion(t, 5.5, 9.5, ANCHO + fuera, -fuera), 440 + bajar),
                   (c, xc, 425 + bajar),
                   (d, posicion(t, 9.5, 13.5, -fuera, ANCHO + fuera), 435 + bajar)]

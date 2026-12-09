@@ -37,3 +37,16 @@ def test_cuenta_los_cruces_del_video_sintetico(tmp_path, opcion, velocidad):
     assert re.search(r"^  sale: 1$", salida, re.M), salida
     # cada cruce se imprime con su hora HH:MM:SS.mmm
     assert len(re.findall(r"^\d\d:\d\d:\d\d\.\d{3}  id \d+  (entra|sale)", salida, re.M)) == 3, salida
+
+
+@pytest.mark.skipif(not MODELO.exists(), reason="falta yolov8n.pt en la carpeta del proyecto")
+@pytest.mark.parametrize("opcion", [[], ["--cerca"]], ids=["lejos", "cerca"])
+def test_entrar_y_salir_sin_dejar_de_verse_cuenta_2(tmp_path, opcion):
+    # caso de la prueba real del 9-12: quien entra y luego sale debe sumar 1 entra y 1 sale
+    video = tmp_path / "video.mp4"
+    correr("tests/video_sintetico.py", "--ida-vuelta", "--salida", str(video), *opcion)
+    salida = correr("src/contador_personas.py", "--video", str(video), "--sin-ventana", "--sin-pdf",
+                    "--modelo", str(MODELO))
+    assert re.search(r"^Total: 2$", salida, re.M), salida
+    assert re.search(r"^  entra: 1$", salida, re.M), salida
+    assert re.search(r"^  sale: 1$", salida, re.M), salida

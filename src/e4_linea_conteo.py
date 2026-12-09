@@ -8,7 +8,8 @@ Uso:
 
 La linea se da en coordenadas relativas (0 a 1): x1,y1,x2,y2. La flecha
 dibujada en la linea apunta hacia el primer sentido de --sentidos.
-Cada id se cuenta una sola vez. No guarda imagenes ni video.
+Cuenta cada cruce (entrar y salir son 2), con una franja de tolerancia junto a la
+linea para no contar a quien se mueve encima de ella. No guarda imagenes ni video.
 """
 
 import argparse

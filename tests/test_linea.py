@@ -31,11 +31,30 @@ def test_sin_cruce_no_cuenta():
     assert linea.total == 0
 
 
-def test_cada_id_se_cuenta_una_sola_vez():
+def test_entrar_y_salir_cuenta_los_dos_cruces():
+    # caso real: una persona entra y despues sale sin dejar de verse -> 2 cruces
     linea = linea_vertical()
-    ida_y_vuelta = [(90, 100), (110, 100), (90, 100), (110, 100)]
-    assert len(recorrer(linea, 4, ida_y_vuelta)) == 1
-    assert linea.total == 1
+    cruces = recorrer(linea, 4, [(60, 100), (140, 100), (150, 100), (60, 100)])
+    assert [c.direccion for c in cruces] == ["entra", "sale"]
+    assert linea.total == 2
+
+
+def test_temblor_sobre_la_linea_no_suma_con_margen():
+    # parado sobre la linea, el centro de la caja tiembla unos pixeles a cada lado
+    linea = LineaVirtual((100, 0), (100, 200), margen=15)
+    temblor = [(80, 100), (95, 100), (106, 100), (93, 100), (108, 100), (97, 100), (104, 100), (125, 100)]
+    assert [c.direccion for c in recorrer(linea, 9, temblor)] == ["entra"]
+
+
+def test_sin_margen_el_temblor_si_sumaria():
+    # muestra para que sirve el margen: sin el, el mismo temblor cuenta varias veces
+    assert len(recorrer(linea_vertical(), 9, [(80, 100), (95, 100), (106, 100), (93, 100), (108, 100)])) == 3
+
+
+def test_id_nuevo_que_aparece_sobre_la_linea_no_cuenta_al_salir_de_ella():
+    # si el seguidor da un id nuevo justo en la linea, no se sabe de que lado venia
+    linea = LineaVirtual((100, 0), (100, 200), margen=15)
+    assert recorrer(linea, 10, [(105, 100), (92, 100), (130, 100)]) == []
 
 
 def test_varios_ids_independientes():
@@ -84,6 +103,7 @@ def test_flecha_apunta_al_sentido_1_en_vertical():
 def test_linea_desde_relativa():
     linea = linea_desde_relativa((0.5, 0, 0.5, 1), 640, 480)
     assert linea.p1 == (320, 0) and linea.p2 == (320, 480)
+    assert linea.margen == 0.05 * 480
 
 
 @pytest.mark.parametrize("texto", ["0.5,0,0.5", "0.5,0,0.5,1.2", "a,b,c,d", "0.3,0.3,0.3,0.3"])

@@ -6,6 +6,7 @@ Uso tipico (prueba en una puerta):
     python src/contador_personas.py --exportar          # ademas guarda un CSV para Excel
     python src/contador_personas.py --sin-pdf           # no genera el PDF
     python src/contador_personas.py --tamano 416        # detecta mejor de lejos, pero mas lento
+    python src/contador_personas.py --margen 0.08       # franja de tolerancia mas ancha junto a la linea
     python src/contador_personas.py --video prueba.mp4 --tiempo-real   # el video se comporta como la webcam
 
 Velocidad: la ventana se muestra fluida y la deteccion corre en otro hilo con
@@ -36,7 +37,7 @@ from e3_seguimiento import PersonaSeguida, dibujar_seguidas, seguir_personas
 from e4_linea_conteo import dibujar_linea, parsear_sentidos
 from e5_registro_panel import dibujar_panel
 from hilo_deteccion import DetectorEnHilo
-from linea import linea_desde_relativa, parsear_linea
+from linea import MARGEN_RELATIVO, linea_desde_relativa, parsear_linea
 from reasociar import ReasociadorIds
 from registro import RegistroEventos
 from reporte_pdf import CARPETA_REPORTES, DatosSesion, generar_pdf, nombre_archivo
@@ -92,6 +93,9 @@ def crear_parser() -> argparse.ArgumentParser:
     p.add_argument("--seguidor", choices=["simple", "bytetrack"], default=SEGUIDOR,
                    help="simple: une por cercania (recomendado con pocos FPS); bytetrack: el de ultralytics")
     p.add_argument("--linea", default=LINEA_RELATIVA, help="x1,y1,x2,y2 relativos (0 a 1)")
+    p.add_argument("--margen", type=float, default=MARGEN_RELATIVO,
+                   help="franja de tolerancia a cada lado de la linea, fraccion del lado menor de la imagen "
+                        "(subir si cuenta de mas a quien se mueve sobre la linea)")
     p.add_argument("--nombre-linea", default=NOMBRE_LINEA, help="nombre de la linea en los eventos")
     p.add_argument("--sentidos", default=SENTIDOS, help="nombres de los sentidos: sentido1,sentido2")
     p.add_argument("--intervalo", type=int, default=INTERVALO_MINUTOS, help="minutos por intervalo del resumen")
@@ -123,6 +127,8 @@ def main() -> int:
         sentidos = parsear_sentidos(args.sentidos)
         if args.intervalo < 1:
             raise ValueError("--intervalo debe ser al menos 1 minuto")
+        if not 0 <= args.margen < 0.5:
+            raise ValueError("--margen debe estar entre 0 y 0.5")
         if args.tamano < 32 or args.tamano % 32:
             raise ValueError("--tamano debe ser multiplo de 32 (ej. 320, 416, 640)")
         cap = abrir_fuente(args.camara, args.video)
@@ -157,7 +163,7 @@ def main() -> int:
             hora_cuadro = datetime.now()
             if linea is None:
                 alto, ancho = frame.shape[:2]
-                linea = linea_desde_relativa(rel, ancho, alto, args.nombre_linea, sentidos)
+                linea = linea_desde_relativa(rel, ancho, alto, args.nombre_linea, sentidos, args.margen)
             detector.enviar(frame.copy(), hora_cuadro)
             if args.video and args.tiempo_real:
                 n_cuadro += 1                # espera hasta la hora del cuadro, como una camara

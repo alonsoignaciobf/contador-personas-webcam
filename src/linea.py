@@ -8,6 +8,12 @@ lado donde lado() > 0 al lado donde lado() < 0; el "sentido 2" es al reves.
 En pantalla se dibuja una flecha que apunta hacia donde va el sentido 1.
 Con la linea por defecto (vertical, de arriba hacia abajo) el sentido 1 es
 moverse de izquierda a derecha en la imagen.
+
+Cada cruce cuenta: si una persona entra y despues sale (sin dejar de verse),
+son 2 cruces, uno en cada sentido. Para no contar el "temblor" de la caja
+cuando alguien se queda parado sobre la linea, hay una franja de tolerancia
+(margen) a cada lado: un lado solo cuenta como "confirmado" cuando el centro
+queda fuera de esa franja, y el cruce se cuenta al confirmar el lado opuesto.
 """
 
 from dataclasses import dataclass, field
@@ -15,6 +21,9 @@ from dataclasses import dataclass, field
 # --- Constantes ajustables ---
 NOMBRE_LINEA = "entrada"                 # nombre de la linea en los eventos
 SENTIDOS = ("entra", "sale")             # (sentido 1, sentido 2)
+MARGEN_RELATIVO = 0.05                   # franja a cada lado de la linea, como fraccion del lado
+                                         # menor de la imagen (24 px en 640x480). Valor de partida,
+                                         # NO medido: si cuenta de mas, subir; si pierde cruces, bajar.
 
 
 @dataclass
@@ -41,31 +50,40 @@ def segmentos_se_cruzan(a, b, p1, p2) -> bool:
 
 @dataclass
 class LineaVirtual:
-    """Linea de conteo. Cada id se cuenta una sola vez por linea."""
+    """Linea de conteo. Cuenta cada vez que un id pasa de un lado confirmado al otro."""
     p1: tuple[float, float]
     p2: tuple[float, float]
     nombre: str = NOMBRE_LINEA
     sentidos: tuple[str, str] = SENTIDOS
-    _ultimo_centro: dict[int, tuple[float, float]] = field(default_factory=dict, repr=False)
-    _contados: set[int] = field(default_factory=set, repr=False)
+    margen: float = 0.0                  # pixeles de tolerancia a cada lado de la linea
+    _confirmado: dict[int, tuple[int, tuple[float, float]]] = field(default_factory=dict, repr=False)
+    _total: int = field(default=0, repr=False)
+
+    def distancia(self, punto) -> float:
+        """Distancia con signo del punto a la recta (el signo es el de lado())."""
+        largo = ((self.p2[0] - self.p1[0]) ** 2 + (self.p2[1] - self.p1[1]) ** 2) ** 0.5
+        return lado(self.p1, self.p2, punto) / largo
 
     def actualizar(self, id_: int, centro: tuple[float, float]) -> Cruce | None:
-        """Recibe el centro actual de un id. Devuelve un Cruce si entre el cuadro
-        anterior y este el centro paso al otro lado de la linea."""
-        anterior = self._ultimo_centro.get(id_)
-        if lado(self.p1, self.p2, centro) != 0:
-            self._ultimo_centro[id_] = centro   # sobre la linea no actualiza: espera a que la pase
-        if anterior is None or id_ in self._contados:
+        """Recibe el centro actual de un id. Devuelve un Cruce si el centro quedo
+        claramente del otro lado de la linea respecto de la ultima vez que se lo vio
+        claramente de un lado (fuera de la franja de tolerancia)."""
+        d = self.distancia(centro)
+        if abs(d) <= self.margen or d == 0:
+            return None                         # dentro de la franja: todavia no se decide
+        signo = 1 if d > 0 else -1
+        previo = self._confirmado.get(id_)
+        self._confirmado[id_] = (signo, centro)
+        if previo is None or previo[0] == signo:
             return None
-        if not segmentos_se_cruzan(anterior, centro, self.p1, self.p2):
-            return None
-        self._contados.add(id_)
-        sentido = self.sentidos[0] if lado(self.p1, self.p2, anterior) > 0 else self.sentidos[1]
-        return Cruce(id_, self.nombre, sentido)
+        if not segmentos_se_cruzan(previo[1], centro, self.p1, self.p2):
+            return None                         # paso por fuera de los extremos de la linea
+        self._total += 1
+        return Cruce(id_, self.nombre, self.sentidos[0] if previo[0] > 0 else self.sentidos[1])
 
     @property
     def total(self) -> int:
-        return len(self._contados)
+        return self._total
 
 
 def normal_sentido_1(p1, p2) -> tuple[float, float]:
@@ -76,10 +94,13 @@ def normal_sentido_1(p1, p2) -> tuple[float, float]:
 
 
 def linea_desde_relativa(rel: tuple[float, float, float, float], ancho: int, alto: int,
-                         nombre: str = NOMBRE_LINEA, sentidos: tuple[str, str] = SENTIDOS) -> LineaVirtual:
-    """Crea la linea a partir de coordenadas relativas (0 a 1) y el tamano del cuadro."""
+                         nombre: str = NOMBRE_LINEA, sentidos: tuple[str, str] = SENTIDOS,
+                         margen_relativo: float = MARGEN_RELATIVO) -> LineaVirtual:
+    """Crea la linea a partir de coordenadas relativas (0 a 1) y el tamano del cuadro.
+    margen_relativo: franja de tolerancia como fraccion del lado menor de la imagen."""
     x1, y1, x2, y2 = rel
-    return LineaVirtual((x1 * ancho, y1 * alto), (x2 * ancho, y2 * alto), nombre, sentidos)
+    return LineaVirtual((x1 * ancho, y1 * alto), (x2 * ancho, y2 * alto), nombre, sentidos,
+                        margen_relativo * min(ancho, alto))
 
 
 def parsear_linea(texto: str) -> tuple[float, float, float, float]:

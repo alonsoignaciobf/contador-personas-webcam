@@ -10,7 +10,7 @@ Es la base de un objetivo mayor: **cronometrar corredores en carreras de 3 y 6 k
 
 1. **Detección**: YOLOv8n (modelo liviano, corre en CPU) encuentra personas en cada cuadro.
 2. **Seguimiento**: cada persona recibe un id que se mantiene entre cuadros. Por defecto se usa un seguidor simple por cercanía y velocidad, que funciona aunque la detección vaya a pocos FPS en CPU; también se puede usar ByteTrack (`--seguidor bytetrack`).
-3. **Conteo**: cuando el centro de una persona cruza la línea virtual entre dos cuadros, se registra un cruce con su sentido. Cada id se cuenta una sola vez.
+3. **Conteo**: cuando el centro de una persona cruza la línea virtual entre dos cuadros, se registra un cruce con su sentido. Si alguien entra y luego sale, son 2 cruces. Una franja de tolerancia a cada lado de la línea (`--margen`) evita contar a quien se mueve encima de ella.
 4. **Registro**: cada cruce se guarda en memoria con id, línea, sentido, hora (con milisegundos) y un campo de dorsal (para la etapa de carreras).
 5. **Reporte**: al cerrar se imprime un resumen y se guarda un PDF (y, opcional, un CSV para Excel).
 
