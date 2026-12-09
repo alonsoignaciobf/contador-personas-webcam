@@ -8,8 +8,13 @@ zidane.jpg) y las mueve sobre un fondo liso:
   - persona D cruza de izquierda a derecha  -> 1 cruce sentido 1
 Esperado con la linea por defecto (vertical al centro): 3 cruces (2 entra, 1 sale).
 
+Con --cerca las personas salen grandes y cortadas abajo, como pasa con la
+webcam de un notebook sobre una mesa (la caja de la persona toca el borde
+inferior). Se esperan los mismos 3 cruces.
+
 Uso:
     python tests/video_sintetico.py --salida video_sintetico.mp4
+    python tests/video_sintetico.py --cerca --salida video_cerca.mp4
 El .mp4 esta en .gitignore.
 """
 
@@ -26,10 +31,12 @@ ANCHO, ALTO = 640, 480
 FPS = 15
 SEGUNDOS = 14
 ALTO_PERSONA = 260              # pixeles
+ALTO_PERSONA_CERCA = 520        # con --cerca: mas alta que el cuadro, se corta abajo
+BAJA_CERCA = 130                # con --cerca: cuantos pixeles quedan bajo el borde inferior
 COLOR_FONDO = (170, 175, 180)   # BGR
 
 
-def recortes_personas() -> list[np.ndarray]:
+def recortes_personas(alto_persona: int = ALTO_PERSONA) -> list[np.ndarray]:
     """Recortes fijos (x1, y1, x2, y2) de personas en las imagenes de ejemplo."""
     assets = Path(ultralytics.__file__).parent / "assets"
     bus = cv2.imread(str(assets / "bus.jpg"))
@@ -39,8 +46,8 @@ def recortes_personas() -> list[np.ndarray]:
     recortes = []
     for img, (x1, y1, x2, y2) in cajas:
         r = img[y1:y2, x1:x2]
-        escala = ALTO_PERSONA / r.shape[0]
-        recortes.append(cv2.resize(r, (int(r.shape[1] * escala), ALTO_PERSONA)))
+        escala = alto_persona / r.shape[0]
+        recortes.append(cv2.resize(r, (int(r.shape[1] * escala), alto_persona)))
     return recortes
 
 
@@ -50,9 +57,10 @@ def pegar(frame, recorte, cx: float, y_base: int) -> None:
     x1 = int(cx - w / 2)
     y1 = y_base - h
     fx1, fx2 = max(x1, 0), min(x1 + w, ANCHO)
-    if fx1 >= fx2:
+    fy1, fy2 = max(y1, 0), min(y1 + h, ALTO)
+    if fx1 >= fx2 or fy1 >= fy2:
         return
-    frame[y1:y1 + h, fx1:fx2] = recorte[:, fx1 - x1:fx2 - x1]
+    frame[fy1:fy2, fx1:fx2] = recorte[fy1 - y1:fy2 - y1, fx1 - x1:fx2 - x1]
 
 
 def posicion(t: float, t0: float, t1: float, x0: float, x1: float) -> float | None:
@@ -65,9 +73,13 @@ def posicion(t: float, t0: float, t1: float, x0: float, x1: float) -> float | No
 def main() -> int:
     parser = argparse.ArgumentParser(description="Genera un video sintetico de personas cruzando.")
     parser.add_argument("--salida", default="video_sintetico.mp4", help="archivo .mp4 de salida")
+    parser.add_argument("--cerca", action="store_true",
+                        help="personas grandes y cortadas abajo, como con la webcam de un notebook")
     args = parser.parse_args()
 
-    a, b, c, d = recortes_personas()
+    a, b, c, d = recortes_personas(ALTO_PERSONA_CERCA if args.cerca else ALTO_PERSONA)
+    bajar = BAJA_CERCA if args.cerca else 0         # cuanto queda bajo el borde inferior
+    fuera = 200 if args.cerca else 80               # partir y terminar fuera del cuadro
     escritor = cv2.VideoWriter(args.salida, cv2.VideoWriter_fourcc(*"mp4v"), FPS, (ANCHO, ALTO))
     for i in range(FPS * SEGUNDOS):
         t = i / FPS
@@ -75,10 +87,10 @@ def main() -> int:
         cv2.rectangle(frame, (0, 420), (ANCHO, ALTO), (120, 120, 120), -1)  # "piso"
         # C: va hasta cerca de la linea y vuelve (no debe contar)
         xc = posicion(t, 0.0, 3.0, -60, 270) or posicion(t, 3.0, 6.0, 270, -60)
-        tramos = [(a, posicion(t, 0.5, 5.0, -80, 720), 430),
-                  (b, posicion(t, 5.5, 9.5, 720, -80), 440),
-                  (c, xc, 425),
-                  (d, posicion(t, 9.5, 13.5, -80, 720), 435)]
+        tramos = [(a, posicion(t, 0.5, 5.0, -fuera, ANCHO + fuera), 430 + bajar),
+                  (b, posicion(t, 5.5, 9.5, ANCHO + fuera, -fuera), 440 + bajar),
+                  (c, xc, 425 + bajar),
+                  (d, posicion(t, 9.5, 13.5, -fuera, ANCHO + fuera), 435 + bajar)]
         for recorte, x, y_base in tramos:
             if x is not None:
                 pegar(frame, recorte, x, y_base)

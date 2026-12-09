@@ -53,6 +53,7 @@ Error por bloque y sentido: `|sistema − manual| / manual × 100 %`. Reporta el
 | Problema | Qué hacer |
 |---|---|
 | "FPS deteccion" muy bajo | El video se ve fluido igual, y el conteo aguanta detecciones lentas mientras la persona no avance más de ~0,8 veces su altura entre dos detecciones. Conecta el cargador (en batería Windows baja la velocidad), cierra otros programas y pon la cámara más lejos para que la persona tarde más en cruzar. Si aún es bajo, prueba `--tamano 256`. |
+| No cuenta nada | Espera a que la terminal diga "Modelo listo" y "Contando desde las ...": la primera detección tarda unos segundos y antes de eso no se cuenta a nadie. La persona tiene que **atravesar** la línea: con la línea vertical (por defecto) hay que pasar de un lado al otro de la imagen, no acercarse o alejarse de la cámara (para eso usa `--linea 0,0.6,1,0.6`). Fíjate que el número `id` sobre la persona no cambie mientras camina; si cambia a cada rato, avísame con lo que ves. |
 | Cuenta de más | Si el seguidor pierde a una persona y le da un id nuevo justo en la línea, puede contarla dos veces. Aleja la línea de los bordes de la imagen y de objetos que tapen. |
 | Cuenta de menos | Personas en grupo se tapan entre sí. Pon la cámara más alta o más de lado. Baja `--confianza` (ej. 0.3) si no detecta personas lejanas. |
 | No abre la cámara | Revisa Configuración > Privacidad > Cámara en Windows, o prueba `--camara 1`. |

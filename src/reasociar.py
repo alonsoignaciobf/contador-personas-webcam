@@ -21,15 +21,25 @@ from dataclasses import dataclass, replace
 # --- Constantes ajustables (valores de partida, NO medidos con personas reales) ---
 MAX_DETECCIONES_PERDIDO = 5    # cuantas detecciones puede faltar alguien y seguir "reconocible"
 MAX_SALTO_RELATIVO = 0.8       # distancia maxima del centro, como fraccion del alto de la caja
-MARGEN_BORDE = 8               # pixeles: si al perderse la caja tocaba el borde, se asume que salio del cuadro
+MARGEN_BORDE = 8               # pixeles: si al perderse la caja tocaba un borde hacia el que iba, salio del cuadro
 
 
 @dataclass
 class _Rastro:
     centro: tuple[float, float]
     deteccion: int             # numero de la ultima deteccion en que se vio
-    en_borde: bool = False     # su caja tocaba el borde de la imagen
+    bordes: frozenset[str] = frozenset()   # bordes de la imagen que tocaba su caja ("izq", "der", "arr", "aba")
     velocidad: tuple[float, float] = (0.0, 0.0)   # pixeles por deteccion (ultimo desplazamiento)
+
+    def salio_del_cuadro(self) -> bool:
+        """True si al perderse iba saliendo por un borde que tocaba su caja.
+        Tocar el borde de abajo mientras camina de lado (lo normal con la webcam de un
+        notebook: la persona sale cortada abajo) NO cuenta como salir."""
+        vx, vy = self.velocidad
+        if ("izq" in self.bordes and vx <= 0) or ("der" in self.bordes and vx >= 0):
+            return True
+        vertical = abs(vy) > abs(vx)
+        return vertical and (("arr" in self.bordes and vy < 0) or ("aba" in self.bordes and vy > 0))
 
     def prediccion(self, n: int) -> tuple[float, float]:
         """Donde deberia estar en la deteccion n si sigue moviendose igual."""
@@ -37,11 +47,18 @@ class _Rastro:
         return (self.centro[0] + self.velocidad[0] * pasos, self.centro[1] + self.velocidad[1] * pasos)
 
 
-def toca_borde(p, tamano_cuadro: tuple[int, int] | None, margen: int = MARGEN_BORDE) -> bool:
+def bordes_tocados(p, tamano_cuadro: tuple[int, int] | None, margen: int = MARGEN_BORDE) -> frozenset[str]:
+    """Bordes de la imagen que toca la caja de la persona."""
     if tamano_cuadro is None:
-        return False
+        return frozenset()
     ancho, alto = tamano_cuadro
-    return p.x1 <= margen or p.y1 <= margen or p.x2 >= ancho - margen or p.y2 >= alto - margen
+    bordes = {"izq": p.x1 <= margen, "der": p.x2 >= ancho - margen,
+              "arr": p.y1 <= margen, "aba": p.y2 >= alto - margen}
+    return frozenset(b for b, toca in bordes.items() if toca)
+
+
+def toca_borde(p, tamano_cuadro: tuple[int, int] | None, margen: int = MARGEN_BORDE) -> bool:
+    return bool(bordes_tocados(p, tamano_cuadro, margen))
 
 
 class ReasociadorIds:
@@ -61,8 +78,9 @@ class ReasociadorIds:
     def actualizar(self, personas: list, tamano_cuadro: tuple[int, int] | None = None) -> list:
         """Recibe las personas de una deteccion (con .id, .centro, .x1, .y1, .x2, .y2) y las
         devuelve con el id estable. Llamar una vez por cada deteccion, aunque venga vacia.
-        tamano_cuadro = (ancho, alto): si se da, quien se pierde tocando el borde se da por
-        salido del cuadro y no se une con alguien que entra por ahi mismo."""
+        tamano_cuadro = (ancho, alto): si se da, quien se PIERDE saliendo por un borde se da por
+        salido del cuadro y no se une con alguien que entra por ahi mismo. Quien se vio en la
+        deteccion anterior siempre se puede unir, aunque su caja toque un borde."""
         self._n += 1
         usados: set[int] = set()
         asignado: dict[int, int] = {}                # indice en 'personas' -> id estable
@@ -79,7 +97,10 @@ class ReasociadorIds:
                 continue
             limite = self.max_salto * max(p.y2 - p.y1, 1)
             for sid, r in self._rastros.items():
-                if sid in usados or r.en_borde:
+                if sid in usados:
+                    continue
+                perdido = r.deteccion < self._n - 1          # no aparecio en la deteccion anterior
+                if perdido and r.salio_del_cuadro():
                     continue
                 px, py = r.prediccion(self._n)
                 dist = ((p.centro[0] - px) ** 2 + (p.centro[1] - py) ** 2) ** 0.5
@@ -108,7 +129,7 @@ class ReasociadorIds:
         if anterior is not None and self._n > anterior.deteccion:
             pasos = self._n - anterior.deteccion
             velocidad = ((p.centro[0] - anterior.centro[0]) / pasos, (p.centro[1] - anterior.centro[1]) / pasos)
-        return _Rastro(p.centro, self._n, toca_borde(p, tamano_cuadro), velocidad)
+        return _Rastro(p.centro, self._n, bordes_tocados(p, tamano_cuadro), velocidad)
 
     def _limpiar(self) -> None:
         viejos = [sid for sid, r in self._rastros.items() if self._n - r.deteccion > self.max_perdido]

@@ -107,3 +107,41 @@ def test_usa_la_velocidad_cuando_dos_personas_se_cruzan():
     # ids nuevos para ambos: A esta en 220 (predicho 220), B sigue en 210
     salida = r.actualizar([persona(8, 220), persona(9, 205)])
     assert ids(salida) == [a, b]
+
+
+def persona_cortada(id_, cx, ancho_cuadro=640, alto_cuadro=480):
+    """Persona cerca de la webcam: la caja llega hasta el borde inferior del cuadro."""
+    return PersonaSeguida(id_, int(cx - 60), 30, int(cx + 60), alto_cuadro, 0.8)
+
+
+def test_persona_cortada_abajo_mantiene_el_id_y_se_cuenta():
+    # Caso real con la webcam del notebook: la caja toca el borde de abajo todo el rato.
+    # Antes cada deteccion daba un id nuevo y la linea nunca contaba el cruce.
+    temp = itertools.count(1000)
+    r = ReasociadorIds()
+    linea = LineaVirtual((320, 0), (320, 480))
+    vistos, cruces = set(), []
+    for cx in range(80, 600, 40):
+        for p in r.actualizar([persona_cortada(next(temp), cx)], (640, 480)):
+            vistos.add(p.id)
+            c = linea.actualizar(p.id, p.centro)
+            if c:
+                cruces.append(c.direccion)
+    assert len(vistos) == 1
+    assert cruces == ["entra"]
+
+
+def test_cortada_abajo_y_perdida_un_momento_se_recupera():
+    r = ReasociadorIds()
+    (a,) = ids(r.actualizar([persona_cortada(1, 200)], (640, 480)))
+    assert ids(r.actualizar([persona_cortada(2, 240)], (640, 480))) == [a]   # va a la derecha
+    r.actualizar([], (640, 480))                                             # no se detecta
+    assert ids(r.actualizar([persona_cortada(3, 320)], (640, 480))) == [a]
+
+
+def test_quien_sale_caminando_por_la_derecha_no_se_une_con_quien_entra():
+    r = ReasociadorIds()
+    (a,) = ids(r.actualizar([persona(1, 560)], (640, 480)))
+    assert ids(r.actualizar([persona(1, 615)], (640, 480))) == [a]   # toca el borde derecho yendo hacia el
+    r.actualizar([], (640, 480))                                     # salio
+    assert ids(r.actualizar([persona(2, 610)], (640, 480))) != [a]   # otra persona entra por ahi

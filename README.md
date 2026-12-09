@@ -76,7 +76,11 @@ Cada etapa también se puede ejecutar por separado (`python src/e1_camara_fps.py
 python -m pytest
 python tests/video_sintetico.py                                  # crea video_sintetico.mp4
 python src/contador_personas.py --video video_sintetico.mp4      # esperado: 3 cruces (2 entra, 1 sale)
+python tests/video_sintetico.py --cerca --salida video_cerca.mp4  # personas cortadas abajo, como la webcam del notebook
+python src/contador_personas.py --video video_cerca.mp4 --tiempo-real   # igual que la webcam: salta cuadros
 ```
+
+`python -m pytest` incluye una prueba completa con YOLO sobre ambos videos (se salta si no está `yolov8n.pt`).
 
 ## Hoja de ruta
 

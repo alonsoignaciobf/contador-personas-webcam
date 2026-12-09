@@ -6,6 +6,7 @@ Uso tipico (prueba en una puerta):
     python src/contador_personas.py --exportar          # ademas guarda un CSV para Excel
     python src/contador_personas.py --sin-pdf           # no genera el PDF
     python src/contador_personas.py --tamano 416        # detecta mejor de lejos, pero mas lento
+    python src/contador_personas.py --video prueba.mp4 --tiempo-real   # el video se comporta como la webcam
 
 Velocidad: la ventana se muestra fluida y la deteccion corre en otro hilo con
 el cuadro mas reciente. El panel muestra ambos FPS ("video" y "deteccion").
@@ -26,6 +27,7 @@ from datetime import datetime
 from pathlib import Path
 
 import cv2
+import numpy as np
 from ultralytics import YOLO
 
 from e1_camara_fps import abrir_fuente, actualizar_fps, ventana_cerrada
@@ -65,10 +67,24 @@ def detectar_simple(modelo, frame, confianza: float, tamano: int) -> list[Person
     return [PersonaSeguida(next(_ids_temporales), x1, y1, x2, y2, c) for x1, y1, x2, y2, c in personas]
 
 
+def precalentar(modelo, cap, confianza: float, tamano: int) -> None:
+    """Hace una deteccion de prueba con un cuadro negro ANTES de empezar a contar.
+    La primera deteccion de YOLO tarda varios segundos (en este PC 6 a 8 s); si se hace
+    con la camara ya andando, quien pasa en esos segundos no se ve y no se cuenta."""
+    ancho = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)) or 640
+    alto = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)) or 480
+    print("Preparando el modelo (la primera deteccion tarda unos segundos) ...")
+    t0 = time.perf_counter()
+    detectar_personas(modelo, np.zeros((alto, ancho, 3), np.uint8), confianza, tamano)
+    print(f"Modelo listo en {time.perf_counter() - t0:.1f} s.")
+
+
 def crear_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description="Cuenta personas que cruzan una linea y guarda un reporte PDF al cerrar.")
     p.add_argument("--camara", type=int, default=INDICE_CAMARA, help="indice de la webcam")
     p.add_argument("--video", help="ruta a un video (en vez de la webcam)")
+    p.add_argument("--tiempo-real", action="store_true",
+                   help="con --video: reproduce a su velocidad real y salta cuadros como con la webcam")
     p.add_argument("--modelo", default=MODELO, help="archivo del modelo YOLO")
     p.add_argument("--confianza", type=float, default=CONFIANZA_MINIMA, help="confianza minima (0 a 1)")
     p.add_argument("--tamano", type=int, default=TAMANO_MODELO,
@@ -116,6 +132,7 @@ def main() -> int:
 
     print(f"Cargando modelo {args.modelo} ...")
     modelo = YOLO(args.modelo)
+    precalentar(modelo, cap, args.confianza, args.tamano)
     registro = RegistroEventos(sentidos)
     fuente = Path(args.video).name if args.video else f"webcam {args.camara}"
     inicio = datetime.now()
@@ -123,6 +140,8 @@ def main() -> int:
     personas = []
     reasociador = ReasociadorIds()           # mantiene el id si el seguidor lo pierde
     fps, t_prev = 0.0, time.perf_counter()
+    fps_video = (cap.get(cv2.CAP_PROP_FPS) or 30.0) if args.video else 0.0
+    t_inicio, n_cuadro = time.perf_counter(), 0
     if args.seguidor == "bytetrack":
         detector = DetectorEnHilo(lambda f: seguir_personas(modelo, f, args.confianza, tamano=args.tamano))
     else:
@@ -140,7 +159,10 @@ def main() -> int:
                 alto, ancho = frame.shape[:2]
                 linea = linea_desde_relativa(rel, ancho, alto, args.nombre_linea, sentidos)
             detector.enviar(frame.copy(), hora_cuadro)
-            if args.video:
+            if args.video and args.tiempo_real:
+                n_cuadro += 1                # espera hasta la hora del cuadro, como una camara
+                time.sleep(max(0.0, t_inicio + n_cuadro / fps_video - time.perf_counter()))
+            elif args.video:
                 detector.esperar_libre()     # con un video se procesan todos los cuadros
             nuevo = detector.tomar_resultado()
             if nuevo:
