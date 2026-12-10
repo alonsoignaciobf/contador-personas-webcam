@@ -96,4 +96,4 @@ python src/contador_personas.py --video video_cerca.mp4 --tiempo-real   # igual 
 
 ## Autor
 
-Alonso — estudiante de Ingeniería Civil Informática.
+Alonso Barra — estudiante de Ingeniería Civil Informática UBB.
