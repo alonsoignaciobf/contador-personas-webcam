@@ -35,6 +35,7 @@ data/*
 *.webp
 runs/
 reportes/
+marcadores/
 
 # --- Editor y sistema ---
 .vscode/

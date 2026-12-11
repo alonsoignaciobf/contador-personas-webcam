@@ -1,13 +1,25 @@
-"""E6: contador de personas completo. Al cerrar imprime un resumen y guarda un reporte PDF.
+"""E6: registra quien entra y quien sale, a que hora y cuanto se demora. Al cerrar
+imprime el resumen y guarda un reporte PDF.
 
 Uso tipico (prueba en una puerta):
     python src/contador_personas.py
-    python src/contador_personas.py --linea 0,0.6,1,0.6 --sentidos entra,sale --intervalo 15
+    python src/contador_personas.py --linea 0,0.6,1,0.6 --sentidos entra,sale
     python src/contador_personas.py --exportar          # ademas guarda un CSV para Excel
     python src/contador_personas.py --sin-pdf           # no genera el PDF
     python src/contador_personas.py --tamano 416        # detecta mejor de lejos, pero mas lento
     python src/contador_personas.py --margen 0.08       # franja de tolerancia mas ancha junto a la linea
     python src/contador_personas.py --video prueba.mp4 --tiempo-real   # el video se comporta como la webcam
+
+Dorsales: despues de cada deteccion se buscan marcadores ArUco solo dentro de la
+caja de cada persona y se "votan" por id (ver src/dorsales.py y docs/dorsales.md).
+Cada cruce lleva el dorsal votado hasta ese momento; al cerrar se recalcula con
+todas las lecturas y se imprime una lista de filas para revisar a mano.
+    python src/contador_personas.py --inscritos data/inscritos.csv   # traduce marcador ArUco -> dorsal
+    python src/contador_personas.py --sin-dorsales                   # no busca marcadores
+
+Cada persona es una fila: hora de entrada, hora de salida y demora. Un "sale"
+de alguien que no entro antes se ignora (solo se avisa en la terminal). Quien
+entro y no salio antes de cerrar queda "sin salida".
 
 Velocidad: la ventana se muestra fluida y la deteccion corre en otro hilo con
 el cuadro mas reciente. El panel muestra ambos FPS ("video" y "deteccion").
@@ -17,7 +29,7 @@ mas de ~0.8 veces su altura en la imagen.
 
 Se cierra con ESC, con la X de la ventana o con Ctrl+C en la terminal: en
 todos los casos imprime el resumen y guarda el PDF en la carpeta reportes/.
-El PDF y el CSV solo tienen horas y conteos. No se guardan imagenes ni video.
+El PDF y el CSV solo tienen horas de entrada y salida. No se guardan imagenes ni video.
 """
 
 import argparse
@@ -33,13 +45,17 @@ from ultralytics import YOLO
 
 from e1_camara_fps import abrir_fuente, actualizar_fps, ventana_cerrada
 from e2_detectar_personas import detectar_personas
+from dataclasses import replace
+
+from dorsales import DICCIONARIO, LEER_CADA_N, VotacionDorsales, cargar_inscritos, crear_detector, \
+    dibujar_dorsales, marcadores_por_persona
 from e3_seguimiento import PersonaSeguida, dibujar_seguidas, seguir_personas
 from e4_linea_conteo import dibujar_linea, parsear_sentidos
 from e5_registro_panel import dibujar_panel
 from hilo_deteccion import DetectorEnHilo
 from linea import MARGEN_RELATIVO, linea_desde_relativa, parsear_linea
 from reasociar import ReasociadorIds
-from registro import RegistroEventos
+from registro import RegistroPersonas, demora_texto, hora_ms
 from reporte_pdf import CARPETA_REPORTES, DatosSesion, generar_pdf, nombre_archivo
 
 # --- Constantes ajustables ---
@@ -50,10 +66,9 @@ TAMANO_MODELO = 320                     # lado de la imagen para YOLO: 320 es ~2
                                         # que 640, pero ve peor a personas lejanas (no medido aqui)
 SEGUIDOR = "simple"                     # "simple" (aguanta pocos FPS) o "bytetrack" (mejor con muchos FPS)
 LINEA_RELATIVA = "0.5,0,0.5,1"          # vertical al centro: sentido 1 = izquierda a derecha
-NOMBRE_LINEA = "entrada"
-SENTIDOS = "entra,sale"
-INTERVALO_MINUTOS = 15                  # tamano de los intervalos del resumen y del PDF
-ULTIMOS_CRUCES = 5
+NOMBRE_LINEA = "entrada"                # nombre interno de la linea (ya no sale en el reporte)
+SENTIDOS = "entra,sale"                 # el primero es la entrada (lado hacia donde apunta la flecha)
+ULTIMAS_PERSONAS = 5
 NOMBRE_VENTANA = "Contador de personas (ESC para salir)"
 TECLA_ESC = 27
 
@@ -81,7 +96,8 @@ def precalentar(modelo, cap, confianza: float, tamano: int) -> None:
 
 
 def crear_parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(description="Cuenta personas que cruzan una linea y guarda un reporte PDF al cerrar.")
+    p = argparse.ArgumentParser(description="Registra quien entra y sale, a que hora y cuanto se demora; "
+                                            "guarda un reporte PDF al cerrar.")
     p.add_argument("--camara", type=int, default=INDICE_CAMARA, help="indice de la webcam")
     p.add_argument("--video", help="ruta a un video (en vez de la webcam)")
     p.add_argument("--tiempo-real", action="store_true",
@@ -96,24 +112,75 @@ def crear_parser() -> argparse.ArgumentParser:
     p.add_argument("--margen", type=float, default=MARGEN_RELATIVO,
                    help="franja de tolerancia a cada lado de la linea, fraccion del lado menor de la imagen "
                         "(subir si cuenta de mas a quien se mueve sobre la linea)")
-    p.add_argument("--nombre-linea", default=NOMBRE_LINEA, help="nombre de la linea en los eventos")
-    p.add_argument("--sentidos", default=SENTIDOS, help="nombres de los sentidos: sentido1,sentido2")
-    p.add_argument("--intervalo", type=int, default=INTERVALO_MINUTOS, help="minutos por intervalo del resumen")
-    p.add_argument("--ultimos", type=int, default=ULTIMOS_CRUCES, help="cruces que muestra el panel")
+    p.add_argument("--sentidos", default=SENTIDOS, help="nombres de entrada y salida: entra,sale")
+    p.add_argument("--ultimos", type=int, default=ULTIMAS_PERSONAS, help="personas que muestra el panel")
     p.add_argument("--carpeta", default=CARPETA_REPORTES, help="carpeta donde se guardan PDF y CSV")
     p.add_argument("--exportar", action="store_true", help="ademas guarda un CSV (apagado por defecto)")
     p.add_argument("--sin-pdf", action="store_true", help="no genera el reporte PDF al cerrar")
+    p.add_argument("--sin-dorsales", action="store_true", help="no busca marcadores ArUco en el dorsal")
+    p.add_argument("--diccionario", default=DICCIONARIO, help="diccionario ArUco de los marcadores")
+    p.add_argument("--leer-cada", type=int, default=LEER_CADA_N,
+                   help="buscar marcadores cada N detecciones (subir si el PC va lento)")
+    p.add_argument("--inscritos", help="CSV con columnas marcador;dorsal para traducir marcador a dorsal")
     p.add_argument("--sin-ventana", action="store_true", help="no muestra ventana (salir con Ctrl+C)")
     return p
 
 
-def guardar_resultados(registro: RegistroEventos, sesion: DatosSesion, args) -> None:
+class LectorEnDeteccion:
+    """Agrega a cada persona los marcadores ArUco vistos en su caja. Corre en el hilo de
+    deteccion (justo despues de YOLO) para no trabar la ventana. Lee cada 'cada' detecciones."""
+
+    def __init__(self, diccionario: str, cada: int):
+        self._detector = crear_detector(diccionario)
+        self._cada = cada
+        self._n = 0
+
+    def __call__(self, frame, personas: list) -> list:
+        self._n += 1
+        if not personas or (self._n - 1) % self._cada:
+            return personas
+        lecturas = marcadores_por_persona(self._detector, frame, personas)
+        return [replace(p, marcadores=m) for p, m in zip(personas, lecturas)]
+
+
+def completar_dorsales(registro: RegistroPersonas, votacion: VotacionDorsales) -> tuple[int, list[str]]:
+    """Al cerrar: pone en cada fila el dorsal votado con TODAS las lecturas de esa persona
+    (tambien las de despues de cruzar, p. ej. el marcador de la espalda). El dorsal que se
+    imprime al momento del cruce es provisorio. Devuelve (cuantas filas cambiaron, lineas para
+    revisar a mano: filas sin dorsal o con lecturas de mas de un marcador)."""
+    cambios, revisar = 0, []
+    for v in registro.visitas:
+        voto = votacion.voto(v.id)
+        if voto.dorsal and voto.dorsal != v.dorsal:
+            v.dorsal = voto.dorsal
+            cambios += 1
+        if not voto.dorsal or voto.dudoso:
+            lecturas = votacion.lecturas_texto(v.id) or "sin lecturas"
+            revisar.append(f"  entra {hora_ms(v.entrada)}  id {v.id}  dorsal '{v.dorsal}'  ({lecturas})")
+    return cambios, revisar
+
+
+def anotar_cruce(registro: RegistroPersonas, id_: int, direccion: str, hora: datetime,
+                 dorsal: str = "") -> None:
+    """Pasa el cruce al registro e imprime en la terminal lo que paso con el."""
+    v = registro.agregar(id_, direccion, hora, dorsal)
+    texto = f"{hora_ms(hora)}  id {id_}  {direccion}" + (f"  dorsal {dorsal}" if dorsal else "")
+    if v is None:
+        print(f"{texto}  (ignorado: sin entrada previa)" if direccion == registro.sale
+              else f"{texto}  (ignorado: ya estaba adentro)")
+    elif v.salida:
+        print(f"{texto}  demora {demora_texto(v.demora)}")
+    else:
+        print(texto)
+
+
+def guardar_resultados(registro: RegistroPersonas, sesion: DatosSesion, args) -> None:
     """Imprime el resumen y guarda PDF/CSV segun las opciones."""
     print()
-    print(registro.texto_resumen(args.intervalo))
+    print(registro.texto_resumen())
     carpeta = Path(args.carpeta)
     if not args.sin_pdf:
-        ruta = generar_pdf(registro, sesion, carpeta / nombre_archivo(sesion.inicio), args.intervalo)
+        ruta = generar_pdf(registro, sesion, carpeta / nombre_archivo(sesion.inicio))
         print(f"\nReporte PDF guardado en: {ruta}")
     if args.exportar:
         ruta = registro.exportar_csv(carpeta / nombre_archivo(sesion.inicio).replace(".pdf", ".csv"))
@@ -125,21 +192,23 @@ def main() -> int:
     try:
         rel = parsear_linea(args.linea)
         sentidos = parsear_sentidos(args.sentidos)
-        if args.intervalo < 1:
-            raise ValueError("--intervalo debe ser al menos 1 minuto")
         if not 0 <= args.margen < 0.5:
             raise ValueError("--margen debe estar entre 0 y 0.5")
         if args.tamano < 32 or args.tamano % 32:
             raise ValueError("--tamano debe ser multiplo de 32 (ej. 320, 416, 640)")
+        if args.leer_cada < 1:
+            raise ValueError("--leer-cada debe ser al menos 1")
+        lector = None if args.sin_dorsales else LectorEnDeteccion(args.diccionario, args.leer_cada)
+        votacion = VotacionDorsales(inscritos=cargar_inscritos(Path(args.inscritos)) if args.inscritos else None)
         cap = abrir_fuente(args.camara, args.video)
-    except (ValueError, RuntimeError) as e:
+    except (ValueError, RuntimeError, OSError) as e:
         print(f"ERROR: {e}")
         return 1
 
     print(f"Cargando modelo {args.modelo} ...")
     modelo = YOLO(args.modelo)
     precalentar(modelo, cap, args.confianza, args.tamano)
-    registro = RegistroEventos(sentidos)
+    registro = RegistroPersonas(sentidos)
     fuente = Path(args.video).name if args.video else f"webcam {args.camara}"
     inicio = datetime.now()
     linea = None
@@ -149,9 +218,10 @@ def main() -> int:
     fps_video = (cap.get(cv2.CAP_PROP_FPS) or 30.0) if args.video else 0.0
     t_inicio, n_cuadro = time.perf_counter(), 0
     if args.seguidor == "bytetrack":
-        detector = DetectorEnHilo(lambda f: seguir_personas(modelo, f, args.confianza, tamano=args.tamano))
+        detectar = lambda f: seguir_personas(modelo, f, args.confianza, tamano=args.tamano)  # noqa: E731
     else:
-        detector = DetectorEnHilo(lambda f: detectar_simple(modelo, f, args.confianza, args.tamano))
+        detectar = lambda f: detectar_simple(modelo, f, args.confianza, args.tamano)  # noqa: E731
+    detector = DetectorEnHilo((lambda f: lector(f, detectar(f))) if lector else detectar)
     salida = "ESC para salir" if not args.sin_ventana else "Ctrl+C para salir"
     print(f"Contando desde las {inicio:%H:%M:%S}. {salida}.")
     try:
@@ -163,7 +233,7 @@ def main() -> int:
             hora_cuadro = datetime.now()
             if linea is None:
                 alto, ancho = frame.shape[:2]
-                linea = linea_desde_relativa(rel, ancho, alto, args.nombre_linea, sentidos, args.margen)
+                linea = linea_desde_relativa(rel, ancho, alto, NOMBRE_LINEA, sentidos, args.margen)
             detector.enviar(frame.copy(), hora_cuadro)
             if args.video and args.tiempo_real:
                 n_cuadro += 1                # espera hasta la hora del cuadro, como una camara
@@ -175,16 +245,19 @@ def main() -> int:
                 personas, hora_detectada = nuevo
                 personas = reasociador.actualizar(personas, (ancho, alto))
                 for p in personas:
+                    votacion.agregar(p.id, p.marcadores)   # votos antes de ver si cruzo
+                for p in personas:
                     cruce = linea.actualizar(p.id, p.centro)
                     if cruce:
-                        e = registro.agregar(cruce.id, cruce.linea, cruce.direccion, hora_detectada)
-                        print(f"{e.hora_texto}  id {e.id}  {e.direccion}  (total {linea.total})")
+                        anotar_cruce(registro, cruce.id, cruce.direccion, hora_detectada,
+                                     votacion.dorsal(cruce.id))
             fps, t_prev = actualizar_fps(fps, t_prev)
             if args.sin_ventana:
                 continue
             dibujar_seguidas(frame, personas)
+            dibujar_dorsales(frame, personas, votacion)
             dibujar_linea(frame, linea)
-            dibujar_panel(frame, registro, linea, fps, args.ultimos, detector.fps)
+            dibujar_panel(frame, registro, fps, args.ultimos, detector.fps)
             cv2.imshow(NOMBRE_VENTANA, frame)
             if (cv2.waitKey(1) & 0xFF) == TECLA_ESC or ventana_cerrada(NOMBRE_VENTANA):
                 break
@@ -197,8 +270,14 @@ def main() -> int:
         cap.release()
         if not args.sin_ventana:
             cv2.destroyAllWindows()
-        sesion = DatosSesion(inicio, datetime.now(), fuente, args.nombre_linea, sentidos,
-                             Path(args.modelo).name, args.confianza, args.tamano)
+        if lector:
+            cambios, revisar = completar_dorsales(registro, votacion)
+            if cambios:
+                print(f"Dorsales corregidos al cerrar con todas las lecturas: {cambios}")
+            if revisar:
+                print("Filas para revisar a mano (sin dorsal o con lecturas de otro marcador):")
+                print("\n".join(revisar))
+        sesion = DatosSesion(inicio, datetime.now(), fuente)
         guardar_resultados(registro, sesion, args)
     return 0
 

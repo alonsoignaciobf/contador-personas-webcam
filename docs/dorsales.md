@@ -1,0 +1,42 @@
+# Dorsales con marcador ArUco
+
+Objetivo: que cada cruce de la línea quede con el **número de dorsal** de la persona, también cuando pasan varias juntas o alguien queda tapado justo al cruzar.
+
+## Cómo funciona
+
+1. Después de cada detección de YOLO se busca el marcador **solo dentro de la caja de cada persona** (no en toda la imagen). Si la caja es chica, el recorte se agranda antes de buscar.
+2. Si dos cajas se superponen (grupo apretado) y el marcador cae en ambas, queda con la persona cuyo centro está más cerca del marcador.
+3. Cada lectura es un **voto** para el id del seguidor. El dorsal de la persona es el más votado (marcador de adelante y de atrás cuentan igual porque llevan el mismo número).
+4. Al cruzar, el cruce lleva el dorsal votado **hasta ese momento** (provisorio). Con dorsal, la salida se une con la entrada de la misma persona aunque el seguidor le haya cambiado el id. Al cerrar, cada fila se recalcula con **todas** las lecturas (también las de después de cruzar) y se imprime una **lista para revisar a mano**: filas sin dorsal o con lecturas de otro marcador.
+
+No hay reconocimiento facial y no se guardan imágenes: solo se leen los cuadros negros y blancos del marcador.
+
+## Prueba con marcadores impresos
+
+```powershell
+python src/generar_marcadores.py --desde 0 --cantidad 4 --copias 2    # PDF en marcadores/
+python src/contador_personas.py --exportar                             # el CSV trae la columna dorsal
+```
+
+- Imprimir al 100 % en papel blanco mate (sin mica: el brillo impide leerlo) y **no recortar el margen blanco**.
+- Pegarlo en el pecho y (la segunda copia) en la espalda.
+- Opciones útiles: `--leer-cada 2` (busca marcadores cada 2 detecciones si el PC va lento), `--sin-dorsales` (apaga la lectura), `--inscritos data/inscritos.csv` (traduce marcador a dorsal).
+
+Tabla de inscritos (ilustración referencial, `;` y utf-8-sig, en `data/`, que no se sube al repositorio):
+
+```
+marcador;dorsal;categoria;distancia
+0;1001;Varones 20-29;6K
+1;2001;Damas 20-29;3K
+```
+
+## Qué está probado y qué no
+
+- Probado con **video sintético** (`python tests/video_sintetico.py --marcadores`): personas con marcador que se **tapa cerca de la línea**; las filas quedan con su dorsal correcto (7 y 25; el 12 solo sale y se ignora) en el CSV, a velocidad normal, con `--tiempo-real` y con `--cerca`. Con `--ida-vuelta` la persona 7 queda en una fila con entrada, salida y demora. Al comienzo del video dos personas caminan superpuestas y el cruce de una sale con el dorsal provisorio equivocado (3); al cerrar se corrige a 7 y queda en la lista de revisión. Una lectura falsa aislada (marcador 190, 1 vez contra 32) no cambia el dorsal gracias a la votación.
+- Probado que el PDF generado se vuelve a leer con la cámara "perfecta" (render del PDF).
+- Leer marcadores de 5 personas tarda ~6 ms en el PC de la nube (no medido en el notebook).
+- **No probado**: marcadores impresos frente a la webcam real, distancia máxima de lectura, movimiento rápido (desenfoque), luz de sol, papel arrugado, cámara alta en ángulo, y grupos grandes. Los valores de las constantes de `src/dorsales.py` son de partida.
+
+## Para la carrera (~4.000 corredores)
+
+El diccionario por defecto (`DICT_4X4_250`, 250 marcadores) tiene celdas grandes, así que se lee desde más lejos: sirve para las pruebas. Ningún diccionario de OpenCV llega a 4.000 (el más grande, `DICT_APRILTAG_36h10`, tiene 2.320). Opciones a decidir más adelante: un diccionario por distancia (3K y 6K) si salen a distinta hora, o la tabla de inscritos con el número también impreso para la revisión manual.

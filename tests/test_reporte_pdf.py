@@ -1,24 +1,27 @@
-"""Pruebas del reporte PDF con eventos sinteticos."""
-from datetime import datetime
+"""Pruebas del reporte PDF con entradas y salidas sinteticas."""
+from datetime import datetime, timedelta
 
 import pytest
 
-from registro import RegistroEventos
+from registro import RegistroPersonas
 from reporte_pdf import DatosSesion, duracion_texto, generar_pdf, nombre_archivo
 
 INICIO = datetime(2026, 12, 7, 10, 0, 0)
 
 
 def sesion():
-    return DatosSesion(INICIO, INICIO.replace(hour=11, minute=5, second=9), "webcam 0", "entrada",
-                       ("entra", "sale"), "yolov8n.pt", 0.4)
+    return DatosSesion(INICIO, INICIO.replace(hour=11, minute=5, second=9), "webcam 0")
 
 
 def registro_con(n):
-    r = RegistroEventos(("entra", "sale"))
+    """n personas entran; las pares salen 90,5 s despues."""
+    r = RegistroPersonas(("entra", "sale"))
     for i in range(n):
-        r.agregar(i + 1, "entrada", "entra" if i % 3 else "sale",
-                  INICIO.replace(minute=(i * 7) % 60, second=i % 60, microsecond=i * 1000))
+        entra = INICIO + timedelta(seconds=10 * i, milliseconds=i)
+        r.agregar(i + 1, "entra", entra)
+        if i % 2 == 0:
+            r.agregar(i + 1, "sale", entra + timedelta(seconds=90, milliseconds=500))
+    r.agregar(999, "sale", INICIO)          # salida sin entrada: no debe aparecer
     return r
 
 
@@ -32,21 +35,26 @@ def test_nombre_y_duracion():
     assert duracion_texto(INICIO, INICIO.replace(hour=11, minute=5, second=9)) == "1 h 5 min 9 s"
 
 
-def test_pdf_con_cruces(tmp_path):
-    ruta = generar_pdf(registro_con(12), sesion(), tmp_path / "r" / "reporte.pdf", 15)
+def test_pdf_con_personas(tmp_path):
+    ruta = generar_pdf(registro_con(12), sesion(), tmp_path / "r" / "reporte.pdf")
     assert ruta.read_bytes().startswith(b"%PDF")
     texto = texto_pdf(ruta)
-    for esperado in ["Reporte de conteo de personas", "TOTAL", "12", "webcam 0", "Detalle de cruces",
-                     "Cruces por intervalo de 15 minutos", "Datos de la sesión", "Página 1"]:
-        assert esperado in texto
+    for esperado in ["Reporte de entradas y salidas", "Datos de la sesión", "webcam 0",
+                     "Entradas y salidas por persona", "Entraron: 12", "Salieron: 6", "Sin salida: 6",
+                     "Entrada", "Salida", "Demora", "Dorsal", "0:01:30,5", "sin salida", "Página 1"]:
+        assert esperado in texto, esperado
+    assert "999" not in texto
+    # lo que se quito: sentidos, nombre de la linea e intervalos
+    for quitado in ["Sentido", "Línea", "intervalo", "TOTAL"]:
+        assert quitado not in texto, quitado
 
 
-def test_pdf_sin_cruces(tmp_path):
-    ruta = generar_pdf(RegistroEventos(("entra", "sale")), sesion(), tmp_path / "vacio.pdf")
-    assert "No se registraron cruces" in texto_pdf(ruta)
+def test_pdf_sin_personas(tmp_path):
+    ruta = generar_pdf(RegistroPersonas(), sesion(), tmp_path / "vacio.pdf")
+    assert "Nadie entró en esta sesión" in texto_pdf(ruta)
 
 
 def test_pdf_largo_varias_paginas(tmp_path):
     pypdf = pytest.importorskip("pypdf")
-    ruta = generar_pdf(registro_con(300), sesion(), tmp_path / "largo.pdf", 5)
+    ruta = generar_pdf(registro_con(300), sesion(), tmp_path / "largo.pdf")
     assert len(pypdf.PdfReader(str(ruta)).pages) > 1

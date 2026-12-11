@@ -15,10 +15,17 @@ Con --cerca las personas salen grandes y cortadas abajo, como pasa con la
 webcam de un notebook sobre una mesa (la caja de la persona toca el borde
 inferior). Se esperan los mismos 3 cruces.
 
+Con --marcadores cada persona lleva un marcador ArUco en el pecho (A=7, B=12,
+C=3, D=25; con --ida-vuelta, A=7). El marcador se TAPA cuando la persona esta
+cerca de la linea (como si otro corredor lo cubriera justo al cruzar): el
+dorsal se tiene que haber leido antes y quedar pegado al id.
+Esperado: cruces con dorsal 7 (entra), 12 (sale) y 25 (entra).
+
 Uso:
     python tests/video_sintetico.py --salida video_sintetico.mp4
     python tests/video_sintetico.py --cerca --salida video_cerca.mp4
     python tests/video_sintetico.py --ida-vuelta --salida video_ida_vuelta.mp4
+    python tests/video_sintetico.py --marcadores --salida video_marcadores.mp4
 El .mp4 esta en .gitignore.
 """
 
@@ -30,6 +37,9 @@ import cv2
 import numpy as np
 import ultralytics
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from dorsales import DICCIONARIO, imagen_marcador  # noqa: E402
+
 # --- Constantes ajustables ---
 ANCHO, ALTO = 640, 480
 FPS = 15
@@ -38,6 +48,10 @@ ALTO_PERSONA = 260              # pixeles
 ALTO_PERSONA_CERCA = 520        # con --cerca: mas alta que el cuadro, se corta abajo
 BAJA_CERCA = 130                # con --cerca: cuantos pixeles quedan bajo el borde inferior
 COLOR_FONDO = (170, 175, 180)   # BGR
+MARCADORES = (7, 12, 3, 25)     # con --marcadores: numero de A, B, C y D
+LADO_MARCADOR = 0.12            # lado del marcador como fraccion del alto de la persona
+ALTURA_MARCADOR = 0.62          # centro del marcador: fraccion del alto, medida desde los pies
+TAPADO_CERCA_LINEA = 90         # pixeles: a menos de esto de la linea (x=320) el marcador no se ve
 
 
 def recortes_personas(alto_persona: int = ALTO_PERSONA) -> list[np.ndarray]:
@@ -67,6 +81,14 @@ def pegar(frame, recorte, cx: float, y_base: int) -> None:
     frame[fy1:fy2, fx1:fx2] = recorte[fy1 - y1:fy2 - y1, fx1 - x1:fx2 - x1]
 
 
+def pegar_marcador(frame, numero: int, cx: float, y_base: int, alto_persona: int) -> None:
+    """Pega el marcador (con su borde blanco) en el pecho de la persona."""
+    lado = int(alto_persona * LADO_MARCADOR)
+    m = cv2.cvtColor(imagen_marcador(numero, lado, DICCIONARIO), cv2.COLOR_GRAY2BGR)
+    centro_y = y_base - ALTURA_MARCADOR * alto_persona
+    pegar(frame, m, cx, int(centro_y + m.shape[0] / 2))
+
+
 def posicion(t: float, t0: float, t1: float, x0: float, x1: float) -> float | None:
     """Interpolacion lineal entre t0 y t1; None fuera de ese tramo."""
     if t < t0 or t > t1:
@@ -81,6 +103,8 @@ def main() -> int:
                         help="personas grandes y cortadas abajo, como con la webcam de un notebook")
     parser.add_argument("--ida-vuelta", action="store_true",
                         help="una persona entra y luego sale sin dejar de verse (2 cruces)")
+    parser.add_argument("--marcadores", action="store_true",
+                        help="cada persona lleva un marcador ArUco en el pecho, tapado cerca de la linea")
     args = parser.parse_args()
 
     a, b, c, d = recortes_personas(ALTO_PERSONA_CERCA if args.cerca else ALTO_PERSONA)
@@ -96,17 +120,19 @@ def main() -> int:
             # A entra (va hasta x=520 sin salir de la imagen) y despues vuelve y sale por la izquierda
             xa = posicion(t, 0.5, 4.5, -fuera, 520) or posicion(t, 4.5, 6.0, 520, 520) \
                 or posicion(t, 6.0, 10.0, 520, -fuera)
-            tramos = [(a, xa, 430 + bajar)]
+            tramos = [(a, xa, 430 + bajar, MARCADORES[0])]
         else:
             tramos = None
         xc = posicion(t, 0.0, 3.0, -60, 270) or posicion(t, 3.0, 6.0, 270, -60)
-        tramos = tramos or [(a, posicion(t, 0.5, 5.0, -fuera, ANCHO + fuera), 430 + bajar),
-                  (b, posicion(t, 5.5, 9.5, ANCHO + fuera, -fuera), 440 + bajar),
-                  (c, xc, 425 + bajar),
-                  (d, posicion(t, 9.5, 13.5, -fuera, ANCHO + fuera), 435 + bajar)]
-        for recorte, x, y_base in tramos:
+        tramos = tramos or [(a, posicion(t, 0.5, 5.0, -fuera, ANCHO + fuera), 430 + bajar, MARCADORES[0]),
+                  (b, posicion(t, 5.5, 9.5, ANCHO + fuera, -fuera), 440 + bajar, MARCADORES[1]),
+                  (c, xc, 425 + bajar, MARCADORES[2]),
+                  (d, posicion(t, 9.5, 13.5, -fuera, ANCHO + fuera), 435 + bajar, MARCADORES[3])]
+        for recorte, x, y_base, numero in tramos:
             if x is not None:
                 pegar(frame, recorte, x, y_base)
+                if args.marcadores and abs(x - ANCHO / 2) > TAPADO_CERCA_LINEA:
+                    pegar_marcador(frame, numero, x, y_base, recorte.shape[0])
         escritor.write(frame)
     escritor.release()
     print(f"Video sintetico guardado en {args.salida} ({SEGUNDOS} s a {FPS} FPS)")

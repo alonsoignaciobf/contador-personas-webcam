@@ -1,35 +1,31 @@
-"""Registro de eventos de cruce en memoria, resumen y exportacion a CSV.
+"""Registro por persona: hora de entrada, hora de salida y cuanto se demoro.
 
-Cada evento tiene los campos que servira para el proyecto final:
-id, linea, direccion, hora (con milisegundos) y dorsal (vacio por ahora).
-Los eventos viven solo en memoria; solo se escriben a disco si se pide
+Cada cruce de la linea llega con el id de la persona (y, mas adelante, su
+dorsal). Reglas:
+  - "entra": abre una fila nueva para esa persona con su hora de entrada.
+  - "sale": cierra la fila abierta de esa persona (hora de salida y demora).
+  - "sale" sin un "entra" previo de esa persona: se ignora (no se registra).
+  - "entra" de alguien que ya tiene una fila abierta: se ignora (se deja la
+    primera hora de entrada).
+  - Si alguien entra de nuevo despues de haber salido, es una fila nueva.
+  - Quien entro y no salio antes de cerrar queda sin hora de salida.
+La persona se reconoce por su dorsal si lo tiene; si no, por el id del seguidor.
+
+Las filas viven solo en memoria; solo se escriben a disco si se pide
 exportar (CSV) o generar el reporte (PDF).
 """
 
 import csv
-from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 
 # --- Constantes ajustables ---
-INTERVALO_MINUTOS = 15        # tamano de cada intervalo del resumen
+SENTIDOS = ("entra", "sale")  # (nombre de la entrada, nombre de la salida)
 FORMATO_HORA = "%H:%M:%S.%f"  # se recorta a milisegundos al mostrar
 SEPARADOR_CSV = ";"           # Excel en espanol
 CODIFICACION_CSV = "utf-8-sig"
-
-
-@dataclass
-class Evento:
-    id: int
-    linea: str
-    direccion: str
-    hora: datetime
-    dorsal: str = ""          # se usara en la etapa de carreras (dorsal o ArUco)
-
-    @property
-    def hora_texto(self) -> str:
-        return hora_ms(self.hora)
+SIN_SALIDA = "sin salida"     # texto para quien entro y no salio antes de cerrar
 
 
 def hora_ms(t: datetime) -> str:
@@ -37,75 +33,116 @@ def hora_ms(t: datetime) -> str:
     return t.strftime(FORMATO_HORA)[:-3]
 
 
-def inicio_intervalo(t: datetime, minutos: int) -> datetime:
-    """Redondea hacia abajo al inicio del intervalo (ej. 10:37 con 15 min -> 10:30)."""
-    del_dia = t.hour * 60 + t.minute
-    inicio = del_dia - del_dia % minutos
-    return t.replace(hour=inicio // 60, minute=inicio % 60, second=0, microsecond=0)
+def demora_texto(d: timedelta, decimal: str = ",") -> str:
+    """H:MM:SS,d (con decimas de segundo). Ej. 0:01:05,3"""
+    decimas = round(d.total_seconds() * 1000) // 100   # redondea a ms antes (evita 4,2 -> 4,1)
+    seg, dec = divmod(decimas, 10)
+    return f"{seg // 3600}:{seg % 3600 // 60:02d}:{seg % 60:02d}{decimal}{dec}"
+
+
+@dataclass
+class Visita:
+    """Una persona: cuando entro y, si ya salio, cuando salio."""
+    id: int
+    entrada: datetime
+    salida: datetime | None = None
+    dorsal: str = ""          # se llena cuando se lean los dorsales (ArUco)
+
+    @property
+    def demora(self) -> timedelta | None:
+        return self.salida - self.entrada if self.salida else None
+
+    @property
+    def ultima_hora(self) -> datetime:
+        return self.salida or self.entrada
+
+    def textos(self) -> tuple[str, str, str]:
+        """(entrada, salida, demora) listos para mostrar."""
+        if self.salida is None:
+            return hora_ms(self.entrada), SIN_SALIDA, ""
+        return hora_ms(self.entrada), hora_ms(self.salida), demora_texto(self.demora)
 
 
 @dataclass
 class Resumen:
-    total: int
-    por_direccion: dict[str, int]
-    por_intervalo: list[tuple[datetime, datetime, dict[str, int]]]  # (inicio, fin, conteo por direccion)
-    primer_cruce: datetime | None
-    ultimo_cruce: datetime | None
+    entraron: int
+    salieron: int
+    sin_salida: int
 
 
-class RegistroEventos:
-    def __init__(self, direcciones: tuple[str, ...] = ()):
-        self.eventos: list[Evento] = []
-        self.direcciones = list(direcciones)   # para que aparezcan aunque tengan 0
+class RegistroPersonas:
+    def __init__(self, sentidos: tuple[str, str] = SENTIDOS):
+        self.entra, self.sale = sentidos
+        self.visitas: list[Visita] = []
+        self.ignoradas = 0                  # salidas sin entrada previa (solo se cuentan)
 
-    def agregar(self, id_: int, linea: str, direccion: str, hora: datetime | None = None) -> Evento:
-        evento = Evento(id_, linea, direccion, hora or datetime.now())
-        self.eventos.append(evento)
-        if direccion not in self.direcciones:
-            self.direcciones.append(direccion)
-        return evento
+    def _abierta(self, id_: int, dorsal: str) -> Visita | None:
+        """La fila sin salida de esta persona: primero por dorsal, si no por id."""
+        abiertas = [v for v in self.visitas if v.salida is None]
+        if dorsal:
+            for v in abiertas:
+                if v.dorsal == dorsal:
+                    return v
+        for v in abiertas:
+            if v.id == id_:
+                return v
+        return None
 
-    def ultimos(self, n: int) -> list[Evento]:
-        return self.eventos[-n:][::-1]   # el mas reciente primero
+    def agregar(self, id_: int, direccion: str, hora: datetime | None = None,
+                dorsal: str = "") -> Visita | None:
+        """Registra un cruce. Devuelve la fila creada o cerrada, o None si se ignoro."""
+        hora = hora or datetime.now()
+        abierta = self._abierta(id_, dorsal)
+        if direccion == self.entra:
+            if abierta:
+                return None                 # ya estaba adentro
+            visita = Visita(id_, hora, dorsal=dorsal)
+            self.visitas.append(visita)
+            return visita
+        if direccion == self.sale:
+            if abierta is None:
+                self.ignoradas += 1         # salio sin haber entrado: no se registra
+                return None
+            abierta.salida = hora
+            if dorsal and not abierta.dorsal:
+                abierta.dorsal = dorsal
+            return abierta
+        raise ValueError(f"direccion desconocida: {direccion!r}")
 
-    def resumen(self, minutos: int = INTERVALO_MINUTOS) -> Resumen:
-        por_dir = Counter({d: 0 for d in self.direcciones})
-        por_dir.update(e.direccion for e in self.eventos)
-        intervalos: dict[datetime, Counter] = {}
-        for e in self.eventos:
-            ini = inicio_intervalo(e.hora, minutos)
-            intervalos.setdefault(ini, Counter())[e.direccion] += 1
-        filas = []
-        for ini in sorted(intervalos):
-            conteo = {d: intervalos[ini].get(d, 0) for d in self.direcciones}
-            filas.append((ini, ini + timedelta(minutes=minutos), conteo))
-        horas = [e.hora for e in self.eventos]
-        return Resumen(len(self.eventos), dict(por_dir), filas,
-                       min(horas) if horas else None, max(horas) if horas else None)
+    def ultimas(self, n: int) -> list[Visita]:
+        """Las n filas que cambiaron mas recien (la mas reciente primero)."""
+        return sorted(self.visitas, key=lambda v: v.ultima_hora, reverse=True)[:n]
 
-    def texto_resumen(self, minutos: int = INTERVALO_MINUTOS) -> str:
-        r = self.resumen(minutos)
-        lineas = ["=== Resumen de cruces ===", f"Total: {r.total}"]
-        for d, n in r.por_direccion.items():
-            lineas.append(f"  {d}: {n}")
-        if r.primer_cruce:
-            lineas.append(f"Primer cruce: {hora_ms(r.primer_cruce)}  Ultimo cruce: {hora_ms(r.ultimo_cruce)}")
-        lineas.append(f"Por intervalo de {minutos} min:")
-        if not r.por_intervalo:
-            lineas.append("  (sin cruces)")
-        for ini, fin, conteo in r.por_intervalo:
-            detalle = ", ".join(f"{d} {n}" for d, n in conteo.items())
-            lineas.append(f"  {ini:%H:%M}-{fin:%H:%M}  total {sum(conteo.values())}  ({detalle})")
+    def resumen(self) -> Resumen:
+        salieron = sum(1 for v in self.visitas if v.salida)
+        return Resumen(len(self.visitas), salieron, len(self.visitas) - salieron)
+
+    def texto_resumen(self) -> str:
+        r = self.resumen()
+        lineas = ["=== Entradas y salidas ===",
+                  f"Entraron: {r.entraron}", f"Salieron: {r.salieron}", f"Sin salida: {r.sin_salida}"]
+        if self.ignoradas:
+            lineas.append(f"(salidas sin entrada previa, no registradas: {self.ignoradas})")
+        if not self.visitas:
+            lineas.append("  (nadie entro)")
+        for i, v in enumerate(self.visitas, 1):
+            entrada, salida, demora = v.textos()
+            dorsal = f"  dorsal {v.dorsal}" if v.dorsal else ""
+            sale = f"sale {salida}  {demora}" if v.salida else SIN_SALIDA
+            lineas.append(f"  {i:>3}. id {v.id}{dorsal}  entra {entrada}  {sale}")
         return "\n".join(lineas)
 
     def exportar_csv(self, ruta: Path) -> Path:
-        """Guarda los eventos para Excel en espanol (; y utf-8-sig)."""
+        """Una fila por persona, para Excel en espanol (; coma decimal y utf-8-sig).
+        demora_s: segundos con 3 decimales; vacia si no salio."""
         ruta = Path(ruta)
         ruta.parent.mkdir(parents=True, exist_ok=True)
         with open(ruta, "w", newline="", encoding=CODIFICACION_CSV) as f:
             w = csv.writer(f, delimiter=SEPARADOR_CSV)
-            w.writerow(["id", "linea", "direccion", "fecha", "hora", "dorsal"])
-            for e in self.eventos:
-                w.writerow([e.id, e.linea, e.direccion, e.hora.strftime("%Y-%m-%d"),
-                            e.hora_texto.replace(".", ","), e.dorsal])   # coma decimal en los ms
+            w.writerow(["n", "id", "dorsal", "fecha", "hora_entrada", "hora_salida", "demora_s"])
+            for i, v in enumerate(self.visitas, 1):
+                salida = hora_ms(v.salida).replace(".", ",") if v.salida else ""
+                demora = f"{v.demora.total_seconds():.3f}".replace(".", ",") if v.salida else ""
+                w.writerow([i, v.id, v.dorsal, v.entrada.strftime("%Y-%m-%d"),
+                            hora_ms(v.entrada).replace(".", ","), salida, demora])
         return ruta

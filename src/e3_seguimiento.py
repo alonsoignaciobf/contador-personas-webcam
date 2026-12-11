@@ -37,6 +37,7 @@ class PersonaSeguida:
     x2: int
     y2: int
     confianza: float
+    marcadores: tuple[int, ...] = ()   # numeros de marcador ArUco vistos en su caja (dorsales.py)
 
     @property
     def centro(self) -> tuple[float, float]:

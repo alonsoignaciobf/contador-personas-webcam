@@ -24,29 +24,63 @@ def correr(*args: str) -> str:
 @pytest.mark.skipif(not MODELO.exists(), reason="falta yolov8n.pt en la carpeta del proyecto")
 @pytest.mark.parametrize("opcion, velocidad", [([], []), (["--cerca"], []), (["--cerca"], ["--tiempo-real"])],
                          ids=["lejos", "cerca", "cerca-tiempo-real"])
-def test_cuenta_los_cruces_del_video_sintetico(tmp_path, opcion, velocidad):
-    # "cerca-tiempo-real" se comporta como la webcam: salta cuadros si la deteccion no
-    # alcanza. Antes fallaba porque la primera deteccion de YOLO tarda varios segundos y
-    # la primera persona cruzaba sin ser vista (ahora el modelo se precalienta).
+def test_registra_entradas_y_ignora_salida_sin_entrada(tmp_path, opcion, velocidad):
+    # El video tiene 2 personas que entran y 1 que solo sale (no entro antes): esa salida
+    # se ignora. "cerca-tiempo-real" se comporta como la webcam: salta cuadros si la
+    # deteccion no alcanza (por eso el modelo se precalienta antes de empezar).
     video = tmp_path / "video.mp4"
     correr("tests/video_sintetico.py", "--salida", str(video), *opcion)
     salida = correr("src/contador_personas.py", "--video", str(video), "--sin-ventana", "--sin-pdf",
                     "--modelo", str(MODELO), *velocidad)
-    assert re.search(r"^Total: 3$", salida, re.M), salida
-    assert re.search(r"^  entra: 2$", salida, re.M), salida
-    assert re.search(r"^  sale: 1$", salida, re.M), salida
-    # cada cruce se imprime con su hora HH:MM:SS.mmm
-    assert len(re.findall(r"^\d\d:\d\d:\d\d\.\d{3}  id \d+  (entra|sale)", salida, re.M)) == 3, salida
+    assert re.search(r"^Entraron: 2$", salida, re.M), salida
+    assert re.search(r"^Salieron: 0$", salida, re.M), salida
+    assert re.search(r"^Sin salida: 2$", salida, re.M), salida
+    assert len(re.findall(r"^\d\d:\d\d:\d\d\.\d{3}  id \d+  sale  \(ignorado: sin entrada previa\)$",
+                          salida, re.M)) == 1, salida
 
 
 @pytest.mark.skipif(not MODELO.exists(), reason="falta yolov8n.pt en la carpeta del proyecto")
 @pytest.mark.parametrize("opcion", [[], ["--cerca"]], ids=["lejos", "cerca"])
-def test_entrar_y_salir_sin_dejar_de_verse_cuenta_2(tmp_path, opcion):
-    # caso de la prueba real del 9-12: quien entra y luego sale debe sumar 1 entra y 1 sale
+def test_entrar_y_salir_registra_hora_de_salida_y_demora(tmp_path, opcion):
+    # caso de la prueba real del 9-12: quien entra y luego sale queda en una sola fila
+    # con su hora de entrada, su hora de salida y la demora. Sin --tiempo-real la demora
+    # depende de lo rapido que el PC procese el video, por eso solo se pide que sea > 0.
     video = tmp_path / "video.mp4"
     correr("tests/video_sintetico.py", "--ida-vuelta", "--salida", str(video), *opcion)
     salida = correr("src/contador_personas.py", "--video", str(video), "--sin-ventana", "--sin-pdf",
                     "--modelo", str(MODELO))
-    assert re.search(r"^Total: 2$", salida, re.M), salida
-    assert re.search(r"^  entra: 1$", salida, re.M), salida
-    assert re.search(r"^  sale: 1$", salida, re.M), salida
+    assert re.search(r"^Entraron: 1$", salida, re.M), salida
+    assert re.search(r"^Salieron: 1$", salida, re.M), salida
+    fila = re.search(r"^ +1\. id \d+  entra \d\d:\d\d:\d\d\.\d{3}  sale \d\d:\d\d:\d\d\.\d{3}  "
+                     r"(\d+):(\d\d):(\d\d),(\d)$", salida, re.M)
+    assert fila, salida
+    assert sum(int(g) for g in fila.groups()) > 0, salida
+
+
+def leer_csv(carpeta: Path) -> list[dict]:
+    (ruta,) = carpeta.glob("*.csv")
+    lineas = ruta.read_text(encoding="utf-8-sig").splitlines()
+    cab = lineas[0].split(";")
+    return [dict(zip(cab, f.split(";"))) for f in lineas[1:]]
+
+
+@pytest.mark.skipif(not MODELO.exists(), reason="falta yolov8n.pt en la carpeta del proyecto")
+@pytest.mark.parametrize("opcion", [[], ["--cerca"]], ids=["lejos", "cerca"])
+def test_cada_persona_queda_con_su_dorsal_aunque_el_marcador_se_tape_en_la_linea(tmp_path, opcion):
+    # en el video el marcador se tapa cerca de la linea: el dorsal sale de lo leido antes y despues.
+    # A (7) y D (25) entran; B (12) solo sale y se ignora.
+    video = tmp_path / "video.mp4"
+    correr("tests/video_sintetico.py", "--marcadores", "--salida", str(video), *opcion)
+    correr("src/contador_personas.py", "--video", str(video), "--sin-ventana", "--sin-pdf", "--exportar",
+           "--carpeta", str(tmp_path), "--modelo", str(MODELO))
+    assert [f["dorsal"] for f in leer_csv(tmp_path)] == ["7", "25"]
+
+
+@pytest.mark.skipif(not MODELO.exists(), reason="falta yolov8n.pt en la carpeta del proyecto")
+def test_entrada_y_salida_de_la_misma_persona_con_dorsal(tmp_path):
+    video = tmp_path / "video.mp4"
+    correr("tests/video_sintetico.py", "--marcadores", "--ida-vuelta", "--salida", str(video))
+    correr("src/contador_personas.py", "--video", str(video), "--sin-ventana", "--sin-pdf", "--exportar",
+           "--carpeta", str(tmp_path), "--modelo", str(MODELO))
+    (fila,) = leer_csv(tmp_path)
+    assert fila["dorsal"] == "7" and fila["hora_salida"] and fila["demora_s"]

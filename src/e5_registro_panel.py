@@ -1,12 +1,13 @@
-"""E5: guarda cada cruce con su hora (solo en memoria) y muestra un panel en pantalla.
+"""E5: registra entrada y salida de cada persona (solo en memoria) y muestra un panel en pantalla.
 
 Uso:
     python src/e5_registro_panel.py
     python src/e5_registro_panel.py --linea 0,0.6,1,0.6 --ultimos 8
     python src/e5_registro_panel.py --video prueba.mp4
 
-El panel muestra el total, el conteo por sentido y los ultimos cruces con
-hora exacta. Al cerrar, los eventos se pierden (el resumen y el PDF son de E6).
+El panel muestra cuantos hay adentro, cuantos entraron y salieron, y las
+ultimas personas con hora de entrada, de salida y demora. Un "sale" sin
+"entra" previo se ignora. Al cerrar, los datos se pierden (el PDF es de E6).
 No guarda imagenes ni video.
 """
 
@@ -20,8 +21,8 @@ from ultralytics import YOLO
 from e1_camara_fps import abrir_fuente, actualizar_fps, ventana_cerrada
 from e3_seguimiento import dibujar_seguidas, seguir_personas
 from e4_linea_conteo import dibujar_linea, parsear_sentidos
-from linea import LineaVirtual, linea_desde_relativa, parsear_linea
-from registro import RegistroEventos
+from linea import linea_desde_relativa, parsear_linea
+from registro import RegistroPersonas
 
 # --- Constantes ajustables ---
 INDICE_CAMARA = 0
@@ -30,24 +31,27 @@ CONFIANZA_MINIMA = 0.4                  # valor de partida, NO medido
 LINEA_RELATIVA = "0.5,0,0.5,1"
 NOMBRE_LINEA = "entrada"
 SENTIDOS = "entra,sale"
-ULTIMOS_CRUCES = 5                      # cuantos cruces muestra el panel
+ULTIMAS_PERSONAS = 5                    # cuantas personas muestra el panel
 NOMBRE_VENTANA = "E5 - Registro de cruces (ESC para salir)"
 TECLA_ESC = 27
-ANCHO_PANEL = 300                       # pixeles
+ANCHO_PANEL = 380                       # pixeles
 COLOR_PANEL = (40, 40, 40)
 COLOR_TEXTO = (255, 255, 255)
 
 
-def dibujar_panel(frame, registro: RegistroEventos, linea: LineaVirtual, fps: float, n_ultimos: int,
+def dibujar_panel(frame, registro: RegistroPersonas, fps: float, n_ultimos: int,
                   fps_deteccion: float | None = None) -> None:
     """Panel semitransparente arriba a la izquierda. Texto sin tildes (putText no las dibuja)."""
     fps_txt = f"FPS {fps:.1f}" if fps_deteccion is None else f"FPS video {fps:.1f} | deteccion {fps_deteccion:.1f}"
-    renglones = [fps_txt, f"TOTAL: {linea.total}"]
-    conteo = registro.resumen().por_direccion
-    renglones += [f"  {d}: {conteo.get(d, 0)}" for d in linea.sentidos]
-    renglones.append("Ultimos cruces:")
-    ultimos = registro.ultimos(n_ultimos)
-    renglones += [f"  {e.hora_texto}  id {e.id}  {e.direccion}" for e in ultimos] or ["  (ninguno)"]
+    r = registro.resumen()
+    renglones = [fps_txt, f"ADENTRO: {r.sin_salida}", f"Entraron {r.entraron} | Salieron {r.salieron}",
+                 "Ultimas personas (entra > sale  demora):"]
+    for v in registro.ultimas(n_ultimos):
+        entrada, salida, demora = v.textos()
+        salida = salida[:8] if v.salida else "adentro"        # sin milisegundos para que quepa
+        renglones.append(f"  id {v.id}  {entrada[:8]} > {salida}  {demora}".rstrip())
+    if len(renglones) == 4:
+        renglones.append("  (nadie todavia)")
 
     alto_renglon = 22
     alto = 10 + alto_renglon * len(renglones)
@@ -66,14 +70,14 @@ def sin_tildes(texto: str) -> str:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="E5: registro de cruces con hora y panel en pantalla.")
+    parser = argparse.ArgumentParser(description="E5: entrada y salida de cada persona con panel en pantalla.")
     parser.add_argument("--camara", type=int, default=INDICE_CAMARA, help="indice de la webcam")
     parser.add_argument("--video", help="ruta a un video (en vez de la webcam)")
     parser.add_argument("--modelo", default=MODELO, help="archivo del modelo YOLO")
     parser.add_argument("--confianza", type=float, default=CONFIANZA_MINIMA, help="confianza minima (0 a 1)")
     parser.add_argument("--linea", default=LINEA_RELATIVA, help="x1,y1,x2,y2 relativos (0 a 1)")
-    parser.add_argument("--sentidos", default=SENTIDOS, help="nombres de los sentidos: sentido1,sentido2")
-    parser.add_argument("--ultimos", type=int, default=ULTIMOS_CRUCES, help="cruces que muestra el panel")
+    parser.add_argument("--sentidos", default=SENTIDOS, help="nombres de entrada y salida: entra,sale")
+    parser.add_argument("--ultimos", type=int, default=ULTIMAS_PERSONAS, help="personas que muestra el panel")
     args = parser.parse_args()
 
     try:
@@ -86,10 +90,10 @@ def main() -> int:
 
     print(f"Cargando modelo {args.modelo} ...")
     modelo = YOLO(args.modelo)
-    registro = RegistroEventos(sentidos)
+    registro = RegistroPersonas(sentidos)
     linea = None
     fps, t_prev = 0.0, time.perf_counter()
-    print("Registrando cruces. Presiona ESC en la ventana para salir.")
+    print("Registrando entradas y salidas. Presiona ESC en la ventana para salir.")
     try:
         while True:
             leido, frame = cap.read()
@@ -103,12 +107,12 @@ def main() -> int:
             for p in personas:
                 cruce = linea.actualizar(p.id, p.centro)
                 if cruce:
-                    e = registro.agregar(cruce.id, cruce.linea, cruce.direccion)
-                    print(f"{e.hora_texto}  id {e.id}  {e.direccion}")
+                    v = registro.agregar(cruce.id, cruce.direccion)
+                    print(f"id {cruce.id}  {cruce.direccion}" + ("" if v else "  (ignorado)"))
             fps, t_prev = actualizar_fps(fps, t_prev)
             dibujar_seguidas(frame, personas)
             dibujar_linea(frame, linea)
-            dibujar_panel(frame, registro, linea, fps, args.ultimos)
+            dibujar_panel(frame, registro, fps, args.ultimos)
             cv2.imshow(NOMBRE_VENTANA, frame)
             if (cv2.waitKey(1) & 0xFF) == TECLA_ESC or ventana_cerrada(NOMBRE_VENTANA):
                 break
@@ -116,7 +120,7 @@ def main() -> int:
         cap.release()
         cv2.destroyAllWindows()
 
-    print(f"Eventos registrados en memoria: {len(registro.eventos)} (se pierden al cerrar)")
+    print(f"Personas registradas en memoria: {len(registro.visitas)} (se pierden al cerrar)")
     return 0
 
 
