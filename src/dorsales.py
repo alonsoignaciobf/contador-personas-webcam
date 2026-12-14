@@ -180,6 +180,13 @@ class VotacionDorsales:
     def dorsal(self, id_: int) -> str:
         return self.voto(id_).dorsal
 
+    def lecturas_de(self, ids) -> str:
+        """Lecturas juntas de varios ids de la misma persona. Ej. '7 x5, 3 x2'."""
+        total = Counter()
+        for i in ids:
+            total.update(self._votos.get(i, Counter()))
+        return ", ".join(f"{m} x{n}" for m, n in total.most_common())
+
     def lecturas_texto(self, id_: int) -> str:
         """Ej. '7 x5, 3 x2' (marcador y cuantas veces se leyo), para la lista de revision."""
         return ", ".join(f"{m} x{n}" for m, n in self._votos.get(id_, Counter()).most_common())
@@ -236,13 +243,11 @@ class HerenciaDorsales:
 
 
 def dibujar_dorsales(frame, personas: list, votacion: VotacionDorsales) -> None:
-    """Escribe el dorsal bajo la etiqueta de id de cada persona (sin tildes)."""
+    """Escribe el dorsal de cada persona sobre su caja (sin tildes). Sin lecturas: 'sin dorsal'."""
     for p in personas:
         v = votacion.voto(p.id)
-        if v.total == 0:
-            continue
-        texto = f"dorsal {v.dorsal}" if v.dorsal else "dorsal ?"
-        y = min(p.y1 + 20, frame.shape[0] - 4)
+        texto = f"dorsal {v.dorsal}" if v.dorsal else ("dorsal ?" if v.total else "sin dorsal")
+        y = max(p.y1 - 6, 14)
         cv2.putText(frame, texto, (p.x1 + 4, y), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 0, 0), 4)
         cv2.putText(frame, texto, (p.x1 + 4, y), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 255), 2)
 

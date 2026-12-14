@@ -129,7 +129,7 @@ Se cierra con **ESC** (o la X de la ventana, o Ctrl+C). El reporte queda en `rep
 
 ## Qué entrega el programa
 
-**En pantalla:** la imagen con las cajas e ids, la línea con una flecha hacia la entrada y un panel con FPS de video y de detección, cuántos están adentro, cuántos entraron y salieron, y las últimas personas por dorsal (`D7`; `id 3?` si aún no se lee su marcador).
+**En pantalla:** la imagen con las cajas y el dorsal de cada persona (`sin dorsal` si aún no se lee su marcador), la línea con una flecha hacia la entrada y un panel con FPS de video y de detección, cuántos están adentro, cuántos entraron y salieron, y las últimas personas por dorsal (`D7`, o `sin dorsal`).
 
 **En la terminal**, cada cruce al momento y un resumen al cerrar:
 
@@ -138,21 +138,21 @@ Se cierra con **ESC** (o la X de la ventana, o Ctrl+C). El reporte queda en `rep
 Entraron: 2
 Salieron: 1
 Sin salida: 1
-    1. dorsal 7  entra 10:15:02.481  sale 10:16:10.115  0:01:07,6  (id 1 4)
-    2. sin dorsal (id 3)  entra 10:15:40.902  sin salida
+    1. dorsal 7  entra 10:15:02.481  sale 10:16:10.115  0:01:07,6
+    2. sin dorsal  entra 10:15:40.902  sin salida
 ```
 
-**PDF** (`reportes/`): datos de la sesión (fecha, inicio, fin, duración, fuente de video) y una tabla N° / Dorsal / Entrada / Salida / Demora / Id, en blanco y negro.
+**PDF** (`reportes/`): datos de la sesión (fecha, inicio, fin, duración, fuente de video) y una tabla N° / Dorsal / Entrada / Salida / Demora, en blanco y negro.
 
 **CSV** (con `--exportar`), para Excel en español (`;`, coma decimal, `utf-8-sig`). El de personas:
 
 ```
-n;dorsal;ids;fecha;hora_entrada;hora_salida;demora_s        (ilustración referencial)
-1;7;1 4;2026-12-09;10:15:02,481;10:16:10,115;67,634
-2;;3;2026-12-09;10:15:40,902;;
+n;dorsal;fecha;hora_entrada;hora_salida;demora_s        (ilustración referencial)
+1;7;2026-12-09;10:15:02,481;10:16:10,115;67,634
+2;;2026-12-09;10:15:40,902;;
 ```
 
-y `reporte_<fecha>_cruces.csv` con cada cruce (`n;fecha;hora;id;sentido;dorsal`), que es la entrada de la validación (E7) y del cronometraje (E8).
+y `reporte_<fecha>_cruces.csv` con cada cruce (`n;fecha;hora;sentido;dorsal`), que es la entrada de la validación (E7) y del cronometraje (E8).
 
 ## Dorsales con marcador ArUco
 
@@ -189,7 +189,7 @@ python src/contador_personas.py --video video_cerca.mp4 --tiempo-real
 python tests/video_sintetico.py --marcadores --salida video_marcadores.mp4
 python src/contador_personas.py --video video_marcadores.mp4       # filas con dorsal 7 y 25
 python tests/video_sintetico.py --vuelve --salida video_vuelve.mp4   # el 7 sale de la imagen y vuelve tapado
-python src/contador_personas.py --video video_vuelve.mp4           # 1 fila: dorsal 7 con entrada y salida (ids 1 y 2)
+python src/contador_personas.py --video video_vuelve.mp4           # 1 fila: dorsal 7 con entrada y salida
 ```
 
 ## Resultados medidos

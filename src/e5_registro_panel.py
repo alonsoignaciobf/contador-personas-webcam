@@ -49,7 +49,7 @@ def dibujar_panel(frame, registro: RegistroPersonas, fps: float, n_ultimos: int,
     for v in registro.ultimas(n_ultimos):
         entrada, salida, demora = v.textos()
         salida = salida[:8] if v.salida else "adentro"        # sin milisegundos para que quepa
-        quien = f"D{v.dorsal}" if v.dorsal else f"id {v.ids[-1]}?"     # ? = sin dorsal leido
+        quien = f"D{v.dorsal}" if v.dorsal else "sin dorsal"
         renglones.append(f"  {quien}  {entrada[:8]} > {salida}  {demora}".rstrip())
     if len(renglones) == 4:
         renglones.append("  (nadie todavia)")

@@ -67,14 +67,17 @@ def color_id(id_: int) -> tuple[int, int, int]:
     return ((id_ * 67) % 256, (id_ * 151) % 256, (id_ * 223 + 80) % 256)
 
 
-def dibujar_seguidas(frame, personas: list[PersonaSeguida]) -> None:
+def dibujar_seguidas(frame, personas: list[PersonaSeguida], mostrar_id: bool = True) -> None:
+    """Caja y centro de cada persona; con mostrar_id=False no escribe el id (el contador
+    muestra el dorsal en su lugar)."""
     for p in personas:
         color = color_id(p.id)
         cv2.rectangle(frame, (p.x1, p.y1), (p.x2, p.y2), color, 2)
         cx, cy = map(int, p.centro)
         cv2.circle(frame, (cx, cy), 4, color, -1)
-        cv2.putText(frame, f"id {p.id}", (p.x1, max(p.y1 - 6, 12)),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.6, color, 2)
+        if mostrar_id:
+            cv2.putText(frame, f"id {p.id}", (p.x1, max(p.y1 - 6, 12)),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.6, color, 2)
 
 
 def main() -> int:

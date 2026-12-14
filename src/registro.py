@@ -73,7 +73,7 @@ class Visita:
     @property
     def nombre(self) -> str:
         """Como se muestra a la persona: por su dorsal, o por el id si no tiene."""
-        return f"dorsal {self.dorsal}" if self.dorsal else f"{SIN_DORSAL} (id {self.ids_texto})"
+        return f"dorsal {self.dorsal}" if self.dorsal else SIN_DORSAL
 
     @property
     def demora(self) -> timedelta | None:
@@ -179,35 +179,34 @@ class RegistroPersonas:
         for i, v in enumerate(self.visitas, 1):
             entrada, salida, demora = v.textos()
             sale = f"sale {salida}  {demora}" if v.salida else SIN_SALIDA
-            ids = f"  (id {v.ids_texto})" if v.dorsal else ""
-            lineas.append(f"  {i:>3}. {v.nombre}  entra {entrada}  {sale}{ids}")
+            lineas.append(f"  {i:>3}. {v.nombre}  entra {entrada}  {sale}")
         return "\n".join(lineas)
 
     def exportar_csv(self, ruta: Path) -> Path:
         """Una fila por persona, para Excel en espanol (; coma decimal y utf-8-sig).
-        dorsal vacio = no se leyo su marcador. ids: ids del seguidor separados por espacio.
+        dorsal vacio = no se leyo su marcador.
         demora_s: segundos con 3 decimales; vacia si no salio."""
         ruta = Path(ruta)
         ruta.parent.mkdir(parents=True, exist_ok=True)
         with open(ruta, "w", newline="", encoding=CODIFICACION_CSV) as f:
             w = csv.writer(f, delimiter=SEPARADOR_CSV)
-            w.writerow(["n", "dorsal", "ids", "fecha", "hora_entrada", "hora_salida", "demora_s"])
+            w.writerow(["n", "dorsal", "fecha", "hora_entrada", "hora_salida", "demora_s"])
             for i, v in enumerate(self.visitas, 1):
                 salida = hora_ms(v.salida).replace(".", ",") if v.salida else ""
                 demora = f"{v.demora.total_seconds():.3f}".replace(".", ",") if v.salida else ""
-                w.writerow([i, v.dorsal, v.ids_texto, v.entrada.strftime("%Y-%m-%d"),
+                w.writerow([i, v.dorsal, v.entrada.strftime("%Y-%m-%d"),
                             hora_ms(v.entrada).replace(".", ","), salida, demora])
         return ruta
 
     def exportar_cruces_csv(self, ruta: Path) -> Path:
         """Un cruce por fila, en orden y sin filtrar (para validar y para tiempos de carrera).
-        Columnas: n;fecha;hora;id;sentido;dorsal. Hora con milisegundos y coma decimal."""
+        Columnas: n;fecha;hora;sentido;dorsal. Hora con milisegundos y coma decimal."""
         ruta = Path(ruta)
         ruta.parent.mkdir(parents=True, exist_ok=True)
         with open(ruta, "w", newline="", encoding=CODIFICACION_CSV) as f:
             w = csv.writer(f, delimiter=SEPARADOR_CSV)
-            w.writerow(["n", "fecha", "hora", "id", "sentido", "dorsal"])
+            w.writerow(["n", "fecha", "hora", "sentido", "dorsal"])
             for i, c in enumerate(self.cruces, 1):
                 w.writerow([i, c.hora.strftime("%Y-%m-%d"), hora_ms(c.hora).replace(".", ","),
-                            c.id, c.sentido, c.dorsal])
+                            c.sentido, c.dorsal])
         return ruta

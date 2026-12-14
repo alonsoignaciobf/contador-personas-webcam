@@ -6,7 +6,7 @@ Objetivo: medir cuánto se equivoca el contador en un lugar real (por ejemplo, l
 
 | Script | Qué hace |
 |---|---|
-| `src/contador_personas.py --exportar` | Además del CSV por persona, guarda `reporte_<fecha>_cruces.csv`: **todos** los cruces en orden (`n;fecha;hora;id;sentido;dorsal`), también las salidas que el registro por persona ignora. |
+| `src/contador_personas.py --exportar` | Además del CSV por persona, guarda `reporte_<fecha>_cruces.csv`: **todos** los cruces en orden (`n;fecha;hora;sentido;dorsal`), también las salidas que el registro por persona ignora. |
 | `src/conteo_manual.py` | Conteo manual en la terminal con el **reloj del mismo PC**: `e` = entra, `s` = sale, `z` = deshacer, ESC o `q` = terminar. Guarda `reportes/conteo_manual_<fecha>.csv` al tiro en cada marca. |
 | `src/validar_conteo.py` | Compara los dos CSV y reporta el error por sentido y en total. |
 | `docs/plantillas/conteo_manual_plantilla.csv` | Plantilla vacía (`n;fecha;hora;sentido;nota`) para anotar a mano en Excel si no se usa `conteo_manual.py`. |

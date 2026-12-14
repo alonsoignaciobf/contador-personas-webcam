@@ -35,7 +35,7 @@ def test_registra_entradas_y_ignora_salida_sin_entrada(tmp_path, opcion, velocid
     assert re.search(r"^Entraron: 2$", salida, re.M), salida
     assert re.search(r"^Salieron: 0$", salida, re.M), salida
     assert re.search(r"^Sin salida: 2$", salida, re.M), salida
-    assert len(re.findall(r"^\d\d:\d\d:\d\d\.\d{3}  id \d+  sale  \(ignorado: sin entrada previa\)$",
+    assert len(re.findall(r"^\d\d:\d\d:\d\d\.\d{3}  sin dorsal  sale  \(ignorado: sin entrada previa\)$",
                           salida, re.M)) == 1, salida
 
 
@@ -51,7 +51,7 @@ def test_entrar_y_salir_registra_hora_de_salida_y_demora(tmp_path, opcion):
                     "--modelo", str(MODELO))
     assert re.search(r"^Entraron: 1$", salida, re.M), salida
     assert re.search(r"^Salieron: 1$", salida, re.M), salida
-    fila = re.search(r"^ +1\. sin dorsal \(id \d+\)  entra \d\d:\d\d:\d\d\.\d{3}  sale \d\d:\d\d:\d\d\.\d{3}  "
+    fila = re.search(r"^ +1\. sin dorsal  entra \d\d:\d\d:\d\d\.\d{3}  sale \d\d:\d\d:\d\d\.\d{3}  "
                      r"(\d+):(\d\d):(\d\d),(\d)$", salida, re.M)
     assert fila, salida
     assert sum(int(g) for g in fila.groups()) > 0, salida
@@ -124,5 +124,4 @@ def test_sale_de_la_imagen_y_vuelve_queda_con_el_mismo_dorsal(tmp_path, opcion):
                     "--carpeta", str(tmp_path), "--modelo", str(MODELO))
     (fila,) = leer_csv(tmp_path)
     assert fila["dorsal"] == "7" and fila["hora_salida"] and fila["demora_s"], salida
-    assert len(fila["ids"].split()) == 2, salida              # dos ids distintos, una sola persona
     assert "SIN DORSAL" not in salida

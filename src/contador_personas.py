@@ -158,7 +158,7 @@ def cerrar_con_dorsales(registro: RegistroPersonas, votacion: VotacionDorsales
     revisar = []
     for v in final.visitas:
         votos = [votacion.voto(i) for i in v.ids]
-        lecturas = "; ".join(f"id {i}: {votacion.lecturas_texto(i)}" for i in v.ids if votacion.lecturas_texto(i))
+        lecturas = votacion.lecturas_de(v.ids)
         if not v.dorsal:
             motivo = "SIN DORSAL: no se leyo su marcador, identificar a mano"
         elif all(x.heredado_de is not None for x in votos if x.dorsal):
@@ -171,11 +171,22 @@ def cerrar_con_dorsales(registro: RegistroPersonas, votacion: VotacionDorsales
     return final, revisar
 
 
+def avisar_corregidas(antes: RegistroPersonas, despues: RegistroPersonas) -> None:
+    """Imprime las filas que cambiaron al leer un marcador (p. ej. volvio a la imagen y su
+    salida ahora se une con su entrada)."""
+    viejas = {(v.dorsal, v.entrada, v.salida) for v in antes.visitas}
+    for v in despues.visitas:
+        if (v.dorsal, v.entrada, v.salida) not in viejas and v.dorsal:
+            demora = f"  demora {demora_texto(v.demora)}" if v.salida else ""
+            print(f"{hora_ms(v.salida or v.entrada)}  dorsal {v.dorsal}  reconocido de nuevo: "
+                  f"entra {hora_ms(v.entrada)}" + (f"  sale {hora_ms(v.salida)}" if v.salida else "") + demora)
+
+
 def anotar_cruce(registro: RegistroPersonas, id_: int, direccion: str, hora: datetime,
                  dorsal: str = "") -> None:
     """Pasa el cruce al registro e imprime en la terminal lo que paso con el."""
     v = registro.agregar(id_, direccion, hora, dorsal)
-    texto = f"{hora_ms(hora)}  id {id_}  {direccion}" + (f"  dorsal {dorsal}" if dorsal else "")
+    texto = f"{hora_ms(hora)}  {'dorsal ' + dorsal if dorsal else 'sin dorsal'}  {direccion}"
     if v is None:
         print(f"{texto}  (ignorado: sin entrada previa)" if direccion == registro.sale
               else f"{texto}  (ignorado: ya estaba adentro)")
@@ -263,7 +274,7 @@ def main() -> int:
                     votacion.agregar(p.id, p.marcadores)   # votos antes de ver si cruzo
                 if lector:
                     for nuevo, viejo in herencia.actualizar(personas, (ancho, alto), votacion):
-                        print(f"id {nuevo} hereda el dorsal {votacion.dorsal(nuevo)} del id {viejo}")
+                        print(f"dorsal {votacion.dorsal(nuevo)} recuperado (se perdio un momento y reaparecio)")
                     cambiados = [p.id for p in personas if p.id in dorsal_al_cruzar
                                  and votacion.dorsal(p.id) != dorsal_al_cruzar[p.id]]
                     if cambiados:
@@ -272,8 +283,7 @@ def main() -> int:
                         for i in cambiados:
                             dorsal_al_cruzar[i] = votacion.dorsal(i)
                         rehecho = registro.reconstruir(votacion.dorsal)
-                        if rehecho.resumen() != registro.resumen():
-                            print("Filas actualizadas con el dorsal recien leido.")
+                        avisar_corregidas(registro, rehecho)
                         registro = rehecho
                 for p in personas:
                     cruce = linea.actualizar(p.id, p.centro)
@@ -284,8 +294,9 @@ def main() -> int:
             fps, t_prev = actualizar_fps(fps, t_prev)
             if args.sin_ventana:
                 continue
-            dibujar_seguidas(frame, personas)
-            dibujar_dorsales(frame, personas, votacion)
+            dibujar_seguidas(frame, personas, mostrar_id=lector is None)   # con dorsales no se muestra el id
+            if lector:
+                dibujar_dorsales(frame, personas, votacion)
             dibujar_linea(frame, linea)
             dibujar_panel(frame, registro, fps, args.ultimos, detector.fps)
             cv2.imshow(NOMBRE_VENTANA, frame)
