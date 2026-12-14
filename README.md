@@ -122,7 +122,7 @@ Se cierra con **ESC** (o la X de la ventana, o Ctrl+C). El reporte queda en `rep
 | `--exportar` | apagado | Guarda también dos CSV: uno por persona y `*_cruces.csv` con todos los cruces |
 | `--sin-pdf` | apagado | No genera el PDF |
 | `--sin-dorsales` | apagado | No busca marcadores ArUco |
-| `--diccionario` | `DICT_4X4_250` | Diccionario ArUco de los marcadores |
+| `--diccionario` | `DICT_5X5_1000` | Diccionario ArUco de los marcadores (0 a 999) |
 | `--leer-cada N` | `1` | Busca marcadores cada N detecciones (para PC lentos) |
 | `--inscritos archivo` | — | CSV `marcador;dorsal` para traducir marcador a número de dorsal |
 | `--sin-ventana` | apagado | Sin ventana (se cierra con Ctrl+C) |

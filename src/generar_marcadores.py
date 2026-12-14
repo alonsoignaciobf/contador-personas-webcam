@@ -68,7 +68,7 @@ def main() -> int:
     p.add_argument("--copias", type=int, default=COPIAS, help="copias de cada uno (2 = adelante y atras)")
     p.add_argument("--lado-cm", type=float, default=LADO_CM, help="lado del marcador en cm")
     p.add_argument("--por-hoja", type=int, choices=[1, 2], default=POR_HOJA, help="marcadores por hoja A4")
-    p.add_argument("--diccionario", default=DICCIONARIO, help="diccionario ArUco (ej. DICT_4X4_250)")
+    p.add_argument("--diccionario", default=DICCIONARIO, help="diccionario ArUco (ej. DICT_5X5_1000)")
     p.add_argument("--salida", default=None, help="archivo PDF de salida")
     args = p.parse_args()
 

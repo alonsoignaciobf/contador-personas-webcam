@@ -55,4 +55,4 @@ marcador;dorsal;categoria;distancia
 
 ## Para la carrera (~4.000 corredores)
 
-El diccionario por defecto (`DICT_4X4_250`, 250 marcadores) tiene celdas grandes, así que se lee desde más lejos: sirve para las pruebas. Ningún diccionario de OpenCV llega a 4.000 (el más grande, `DICT_APRILTAG_36h10`, tiene 2.320). Opciones a decidir más adelante: un diccionario por distancia (3K y 6K) si salen a distinta hora, o la tabla de inscritos con el número también impreso para la revisión manual.
+El diccionario por defecto es `DICT_5X5_1000` (1.000 marcadores, del 0 al 999). Sus celdas son más chicas que las de un 4x4, así que conviene imprimirlo grande (10 cm o más); la distancia de lectura no está medida. Para volver al anterior: `--diccionario DICT_4X4_250` (en el contador y en `generar_marcadores.py`, siempre el mismo en los dos). Ningún diccionario de OpenCV llega a 4.000 (el más grande, `DICT_APRILTAG_36h10`, tiene 2.320). Opciones a decidir más adelante: un diccionario por distancia (3K y 6K) si salen a distinta hora, o la tabla de inscritos con el número también impreso para la revisión manual.

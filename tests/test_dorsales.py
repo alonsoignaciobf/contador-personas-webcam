@@ -50,7 +50,7 @@ def test_en_cajas_superpuestas_el_marcador_va_a_la_persona_mas_cercana():
 
 
 def test_marcador_chico_se_lee_agrandando_el_recorte():
-    f = cuadro_con([(25, 130, 200, 16)])     # 16 px de lado: muy chico
+    f = cuadro_con([(25, 130, 200, 18)])     # 18 px de lado: muy chico (5x5 a 16 px ya no se lee)
     assert marcadores_por_persona(crear_detector(), f, [persona(110, 100, 180, 320)]) == [(25,)]
 
 
@@ -108,7 +108,7 @@ def test_diccionario_desconocido():
 def test_pdf_de_marcadores(tmp_path):
     from pypdf import PdfReader
     from generar_marcadores import generar_pdf
-    ruta = generar_pdf(tmp_path / "m.pdf", [7, 7, 8], 10, 2, "DICT_4X4_250")
+    ruta = generar_pdf(tmp_path / "m.pdf", [7, 7, 8], 10, 2, "DICT_5X5_1000")
     paginas = PdfReader(ruta).pages
     assert len(paginas) == 2
     assert "7" in paginas[0].extract_text() and "8" in paginas[1].extract_text()

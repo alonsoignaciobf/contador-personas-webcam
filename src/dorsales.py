@@ -39,7 +39,8 @@ import cv2
 import numpy as np
 
 # --- Constantes ajustables (valores de partida, NO medidos con personas reales) ---
-DICCIONARIO = "DICT_4X4_250"   # 4x4 = celdas grandes, se lee desde mas lejos. 250 marcadores (0 a 249).
+DICCIONARIO = "DICT_5X5_1000"  # 5x5: 1000 marcadores (0 a 999). Celdas mas chicas que 4x4: hay que
+                               # imprimirlo grande. Distancia de lectura NO medida.
                                # Para ~4.000 corredores ver docs/dorsales.md (otro diccionario o tabla)
 AMPLIAR_CAJA = 0.10            # agranda el recorte un 10 % por lado (el marcador puede quedar en el borde)
 LADO_MINIMO_RECORTE = 160      # si el recorte es mas chico, se agranda antes de buscar (marcadores chicos)
@@ -56,7 +57,7 @@ CODIFICACION_CSV = "utf-8-sig"
 
 def crear_detector(diccionario: str = DICCIONARIO) -> cv2.aruco.ArucoDetector:
     if not hasattr(cv2.aruco, diccionario):
-        raise ValueError(f"diccionario ArUco desconocido: {diccionario} (ej. DICT_4X4_250)")
+        raise ValueError(f"diccionario ArUco desconocido: {diccionario} (ej. DICT_5X5_1000)")
     dic = cv2.aruco.getPredefinedDictionary(getattr(cv2.aruco, diccionario))
     return cv2.aruco.ArucoDetector(dic, cv2.aruco.DetectorParameters())
 
