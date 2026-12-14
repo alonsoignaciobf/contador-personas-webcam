@@ -85,3 +85,29 @@ def test_entrada_y_salida_de_la_misma_persona_con_dorsal(tmp_path):
     (fila,) = leer_csv(tmp_path)
     assert fila["dorsal"] == "7" and fila["hora_salida"] and fila["demora_s"]
 
+
+@pytest.mark.skipif(not MODELO.exists(), reason="falta yolov8n.pt en la carpeta del proyecto")
+def test_cruces_validacion_y_tiempos_de_carrera(tmp_path):
+    # E7 + E8 de punta a punta: el CSV de cruces trae los 3 cruces (tambien la salida
+    # ignorada de B) con su dorsal; la validacion contra un conteo manual de totales da 0
+    # de error; y con la linea como "meta" quedan 7 primero y 25 segundo (12 iba en
+    # sentido contrario: no es llegada).
+    video = tmp_path / "video.mp4"
+    correr("tests/video_sintetico.py", "--marcadores", "--salida", str(video))
+    correr("src/contador_personas.py", "--video", str(video), "--sin-ventana", "--sin-pdf", "--exportar",
+           "--carpeta", str(tmp_path), "--modelo", str(MODELO))
+    cruces = leer_csv(tmp_path, cruces=True)
+    assert [(c["sentido"], c["dorsal"]) for c in cruces] == [("entra", "7"), ("sale", "12"), ("entra", "25")]
+    (programa,) = tmp_path.glob("*_cruces.csv")
+
+    manual = tmp_path / "manual.csv"
+    manual.write_text("hora;sentido\n;entra\n;sale\n;entra\n", encoding="utf-8-sig")
+    salida = correr("src/validar_conteo.py", "--programa", str(programa), "--manual", str(manual))
+    assert re.search(r"^total +3 +3 +\+0 +\+0,0 %$", salida, re.M), salida
+
+    disparo = cruces[0]["hora"][:6] + "00"          # el minuto del primer cruce, segundo 0
+    salida = correr("src/tiempos_carrera.py", "--meta", str(programa), "--disparo", disparo,
+                    "--carpeta", str(tmp_path / "tiempos"))
+    filas = re.findall(r"^ +(\d+) +(\d+) ", salida, re.M)
+    assert filas == [("1", "7"), ("2", "25")], salida
+    assert "Para revisar a mano: 0" in salida
