@@ -11,6 +11,21 @@ Objetivo: que cada cruce de la línea quede con el **número de dorsal** de la p
 
 No hay reconocimiento facial y no se guardan imágenes: solo se leen los cuadros negros y blancos del marcador.
 
+## El dorsal no se pierde (aunque cambie el id)
+
+El **dorsal** es lo que identifica a la persona; el id del seguidor es solo un número interno que puede cambiar. Por eso:
+
+| Situación | Qué hace el programa |
+|---|---|
+| Queda **tapada a mitad de la imagen** (grupo) y reaparece con id nuevo | El id nuevo **hereda** el dorsal si aparece cerca de donde se perdió (hasta ~15 detecciones después) y hay **un solo** candidato. Si después se lee su marcador, manda la lectura. Queda en la revisión como "dorsal heredado" si nunca se confirmó. |
+| **Sale de la imagen** y vuelve | No hereda nada al volver (podría ser otra persona). Se le **vuelve a leer** el marcador, y apenas se lee, sus filas se rehacen: la entrada y la salida del mismo dorsal quedan en **una sola fila**, aunque la salida haya pasado antes de la lectura. |
+| Dos ids distintos con el mismo dorsal | Una sola fila; la columna "Id" muestra los dos. |
+| **Nunca** se leyó su marcador | No hay forma de saber su dorsal: la fila queda **"sin dorsal"** y en la lista de revisión ("SIN DORSAL: identificar a mano"). Se une solo por id. |
+
+No se usa la cara (prohibido en este proyecto y dato sensible) ni la ropa (en la carrera todos usan la misma polera): **solo el marcador**. Para que no se pierda, lo importante es que el marcador **se lea antes de cruzar**: marcador grande, adelante y atrás, cámara antes de la línea y `--leer-cada 1` (por defecto).
+
+El reporte, el panel y el CSV muestran primero el dorsal (`n;dorsal;ids;fecha;hora_entrada;hora_salida;demora_s`); el id queda como dato secundario.
+
 ## Prueba con marcadores impresos
 
 ```powershell
@@ -35,6 +50,7 @@ marcador;dorsal;categoria;distancia
 - Probado con **video sintético** (`python tests/video_sintetico.py --marcadores`): personas con marcador que se **tapa cerca de la línea**; las filas quedan con su dorsal correcto (7 y 25; el 12 solo sale y se ignora) en el CSV, a velocidad normal, con `--tiempo-real` y con `--cerca`. Con `--ida-vuelta` la persona 7 queda en una fila con entrada, salida y demora. Al comienzo del video dos personas caminan superpuestas y el cruce de una sale con el dorsal provisorio equivocado (3); al cerrar se corrige a 7 y queda en la lista de revisión. Una lectura falsa aislada (marcador 190, 1 vez contra 32) no cambia el dorsal gracias a la votación.
 - Probado que el PDF generado se vuelve a leer con la cámara "perfecta" (render del PDF).
 - Leer marcadores de 5 personas tarda ~6 ms en el PC de la nube (no medido en el notebook).
+- Probado con video sintético `--vuelve`: la persona 7 entra, sale de la imagen, vuelve con id nuevo y cruza con el marcador tapado; queda 1 fila con dorsal 7, entrada y salida (ids 1 y 2). Herencia a mitad de imagen probada con datos sintéticos (también que no adivina con 2 candidatos o si salió por el borde).
 - **No probado**: marcadores impresos frente a la webcam real, distancia máxima de lectura, movimiento rápido (desenfoque), luz de sol, papel arrugado, cámara alta en ángulo, y grupos grandes. Los valores de las constantes de `src/dorsales.py` son de partida.
 
 ## Para la carrera (~4.000 corredores)

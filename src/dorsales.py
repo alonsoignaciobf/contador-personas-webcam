@@ -10,6 +10,17 @@ Idea (paso 2 del plan de carreras):
   3. Asi, si alguien queda tapado justo al cruzar, igual se sabe quien era porque
      el seguidor mantiene su id y el marcador ya se habia leido antes.
 
+Persistencia del dorsal (el dorsal es lo que identifica a la persona, no el id):
+  - Si el seguidor pierde a alguien a MITAD de la imagen (tapado en un grupo) y
+    poco despues aparece un id nuevo justo ahi, el id nuevo HEREDA el dorsal
+    (HerenciaDorsales). Solo si hay un unico candidato; si no, no adivina.
+    Sus propias lecturas, cuando lleguen, mandan sobre lo heredado.
+  - Quien sale de la imagen NO hereda nada al volver (podria ser otra persona):
+    se le vuelve a leer el marcador y, al cerrar, el registro une sus filas por
+    dorsal (registro.reconstruir).
+  - Sin ninguna lectura de marcador no hay forma de saber el dorsal: queda en la
+    lista de revision. No se usa la cara ni la ropa.
+
 Si se da una tabla de inscritos (CSV con columnas marcador;dorsal), el numero
 del marcador se traduce a numero de dorsal. Sin tabla, el dorsal es el numero
 del marcador.
@@ -35,6 +46,10 @@ LADO_MINIMO_RECORTE = 160      # si el recorte es mas chico, se agranda antes de
 LEER_CADA_N = 1                # buscar marcadores cada N detecciones (1 = en todas)
 MIN_VOTOS = 1                  # lecturas minimas para dar un dorsal. Con pocos FPS se puede leer 1 sola vez
 MIN_PROPORCION = 0.6           # el mas votado debe tener al menos este % de los votos (si no: dudoso)
+HEREDAR_MAX_DETECCIONES = 15   # hasta cuantas detecciones despues de perderse se puede heredar su dorsal
+                               # (~5 s con 3 detecciones/s)
+HEREDAR_DISTANCIA = 1.5        # distancia maxima del centro, como fraccion del alto de la caja
+HEREDAR_MARGEN_BORDE = 8       # pixeles: si al perderse tocaba el borde izq. o der., salio del cuadro
 SEPARADOR_CSV = ";"
 CODIFICACION_CSV = "utf-8-sig"
 
@@ -109,6 +124,7 @@ class Voto:
     votos: int             # lecturas del dorsal ganador
     total: int             # lecturas de cualquier marcador para esa persona
     dudoso: bool           # hubo lecturas de otros marcadores (revisar a mano)
+    heredado_de: int | None = None   # id del que se heredo (sin lecturas propias)
 
 
 @dataclass
@@ -118,6 +134,22 @@ class VotacionDorsales:
     min_votos: int = MIN_VOTOS
     min_proporcion: float = MIN_PROPORCION
     _votos: dict[int, Counter] = field(default_factory=dict)
+    herencias: dict[int, int] = field(default_factory=dict)    # id nuevo -> id del que heredo
+
+    def heredar(self, nuevo: int, viejo: int) -> None:
+        """El id nuevo usa el dorsal del viejo mientras no tenga lecturas propias."""
+        if nuevo != viejo and viejo not in self._cadena(nuevo) and nuevo not in self._cadena(viejo):
+            self.herencias[nuevo] = viejo
+
+    def _cadena(self, id_: int) -> list[int]:
+        cadena = []
+        while id_ in self.herencias and id_ not in cadena:
+            cadena.append(id_)
+            id_ = self.herencias[id_]
+        return cadena + [id_]
+
+    def tiene_lecturas(self, id_: int) -> bool:
+        return bool(self._votos.get(id_))
 
     def agregar(self, id_: int, marcadores) -> None:
         if marcadores:
@@ -131,6 +163,10 @@ class VotacionDorsales:
     def voto(self, id_: int) -> Voto:
         conteo = self._votos.get(id_)
         if not conteo:
+            for anterior in self._cadena(id_)[1:]:       # sin lecturas propias: lo heredado
+                if self._votos.get(anterior):
+                    v = self.voto(anterior)
+                    return Voto(v.dorsal, v.votos, v.total, v.dudoso, anterior)
             return Voto("", 0, 0, False)
         total = sum(conteo.values())
         (marcador, votos), *resto = conteo.most_common()
@@ -146,6 +182,56 @@ class VotacionDorsales:
     def lecturas_texto(self, id_: int) -> str:
         """Ej. '7 x5, 3 x2' (marcador y cuantas veces se leyo), para la lista de revision."""
         return ", ".join(f"{m} x{n}" for m, n in self._votos.get(id_, Counter()).most_common())
+
+
+@dataclass
+class _Visto:
+    centro: tuple[float, float]
+    alto: float
+    deteccion: int
+    salio: bool              # al perderse tocaba el borde izquierdo o derecho
+
+
+class HerenciaDorsales:
+    """Cuando aparece un id nuevo donde hace poco se perdio (a mitad de imagen) alguien con
+    dorsal, le pasa ese dorsal. Llamar una vez por deteccion, despues de votacion.agregar()."""
+
+    def __init__(self, max_detecciones: int = HEREDAR_MAX_DETECCIONES, distancia: float = HEREDAR_DISTANCIA,
+                 margen_borde: int = HEREDAR_MARGEN_BORDE):
+        self.max_detecciones = max_detecciones
+        self.distancia = distancia
+        self.margen_borde = margen_borde
+        self._n = 0
+        self._vistos: dict[int, _Visto] = {}
+
+    def actualizar(self, personas: list, tamano_cuadro: tuple[int, int], votacion: VotacionDorsales) -> list[tuple[int, int]]:
+        """Devuelve las herencias hechas en esta deteccion: [(id nuevo, id viejo)]."""
+        self._n += 1
+        ancho = tamano_cuadro[0]
+        visibles = {p.id for p in personas}
+        dorsales_visibles = {votacion.dorsal(i) for i in visibles} - {""}
+        perdidos = {i: v for i, v in self._vistos.items()
+                    if i not in visibles and not v.salio and self._n - v.deteccion <= self.max_detecciones
+                    and votacion.dorsal(i) and votacion.dorsal(i) not in dorsales_visibles}
+        nuevos = [p for p in personas if p.id not in self._vistos and not votacion.tiene_lecturas(p.id)]
+        candidatos = {}
+        for p in nuevos:
+            limite = self.distancia * max(p.y2 - p.y1, 1)
+            candidatos[p.id] = [i for i, v in perdidos.items()
+                                if ((p.centro[0] - v.centro[0]) ** 2 + (p.centro[1] - v.centro[1]) ** 2) ** 0.5 <= limite]
+        hechas = []
+        for nuevo, lista in candidatos.items():
+            otros = [n for n, l in candidatos.items() if n != nuevo and set(l) & set(lista)]
+            if len(lista) == 1 and not otros:              # un solo candidato y nadie mas lo reclama
+                votacion.heredar(nuevo, lista[0])
+                hechas.append((nuevo, lista[0]))
+                del self._vistos[lista[0]]                 # no se hereda dos veces
+        for p in personas:
+            salio = p.x1 <= self.margen_borde or p.x2 >= ancho - self.margen_borde
+            self._vistos[p.id] = _Visto(p.centro, p.y2 - p.y1, self._n, salio)
+        for i in [i for i, v in self._vistos.items() if self._n - v.deteccion > self.max_detecciones]:
+            del self._vistos[i]
+        return hechas
 
 
 def dibujar_dorsales(frame, personas: list, votacion: VotacionDorsales) -> None:

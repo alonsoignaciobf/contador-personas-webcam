@@ -9,7 +9,14 @@ dorsal). Reglas:
     primera hora de entrada).
   - Si alguien entra de nuevo despues de haber salido, es una fila nueva.
   - Quien entro y no salio antes de cerrar queda sin hora de salida.
-La persona se reconoce por su dorsal si lo tiene; si no, por el id del seguidor.
+La persona se reconoce por su DORSAL si lo tiene; si no, por el id del seguidor.
+El id es solo un dato interno: puede cambiar si la persona sale de la imagen o
+queda tapada. Por eso, al cerrar, reconstruir() vuelve a armar todas las filas
+con el dorsal final de cada id (lecturas de antes y despues de cruzar): asi una
+salida que en vivo se ignoro porque el id era nuevo y aun no se leia su marcador
+igual se une con la entrada del mismo dorsal, y dos ids del mismo dorsal quedan
+en una sola fila. Si el marcador de alguien nunca se leyo, no hay forma de saber
+su dorsal: su fila queda "sin dorsal" y se une solo por id.
 
 Aparte, se guarda la lista de TODOS los cruces tal como pasaron (tambien los
 ignorados), con hora, id, sentido y dorsal. Es la entrada de la validacion
@@ -21,7 +28,7 @@ exportar (CSV) o generar el reporte (PDF).
 """
 
 import csv
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -31,6 +38,7 @@ FORMATO_HORA = "%H:%M:%S.%f"  # se recorta a milisegundos al mostrar
 SEPARADOR_CSV = ";"           # Excel en espanol
 CODIFICACION_CSV = "utf-8-sig"
 SIN_SALIDA = "sin salida"     # texto para quien entro y no salio antes de cerrar
+SIN_DORSAL = "sin dorsal"     # texto para quien no se le leyo el marcador
 
 
 def hora_ms(t: datetime) -> str:
@@ -52,6 +60,20 @@ class Visita:
     entrada: datetime
     salida: datetime | None = None
     dorsal: str = ""          # se llena cuando se lean los dorsales (ArUco)
+    ids: list[int] = field(default_factory=list)   # todos los ids del seguidor de esta fila
+
+    def __post_init__(self):
+        if not self.ids:
+            self.ids = [self.id]
+
+    @property
+    def ids_texto(self) -> str:
+        return " ".join(str(i) for i in self.ids)
+
+    @property
+    def nombre(self) -> str:
+        """Como se muestra a la persona: por su dorsal, o por el id si no tiene."""
+        return f"dorsal {self.dorsal}" if self.dorsal else f"{SIN_DORSAL} (id {self.ids_texto})"
 
     @property
     def demora(self) -> timedelta | None:
@@ -92,14 +114,15 @@ class RegistroPersonas:
         self.cruces: list[CruceRegistrado] = []   # todos los cruces, en orden
 
     def _abierta(self, id_: int, dorsal: str) -> Visita | None:
-        """La fila sin salida de esta persona: primero por dorsal, si no por id."""
+        """La fila sin salida de esta persona: primero por dorsal; si no, por id (pero nunca
+        una fila que ya tiene OTRO dorsal)."""
         abiertas = [v for v in self.visitas if v.salida is None]
         if dorsal:
             for v in abiertas:
                 if v.dorsal == dorsal:
                     return v
         for v in abiertas:
-            if v.id == id_:
+            if id_ in v.ids and v.dorsal in ("", dorsal):
                 return v
         return None
 
@@ -124,8 +147,18 @@ class RegistroPersonas:
             abierta.salida = hora
             if dorsal and not abierta.dorsal:
                 abierta.dorsal = dorsal
+            if id_ not in abierta.ids:
+                abierta.ids.append(id_)
             return abierta
         return None  # pragma: no cover (direccion ya validada arriba)
+
+    def reconstruir(self, dorsal_de_id) -> "RegistroPersonas":
+        """Registro nuevo armado otra vez con todos los cruces, usando el dorsal FINAL de cada id
+        (dorsal_de_id(id) -> str; si da "", se usa el dorsal que tenia el cruce)."""
+        nuevo = RegistroPersonas((self.entra, self.sale))
+        for c in self.cruces:
+            nuevo.agregar(c.id, c.sentido, c.hora, dorsal_de_id(c.id) or c.dorsal)
+        return nuevo
 
     def ultimas(self, n: int) -> list[Visita]:
         """Las n filas que cambiaron mas recien (la mas reciente primero)."""
@@ -145,23 +178,24 @@ class RegistroPersonas:
             lineas.append("  (nadie entro)")
         for i, v in enumerate(self.visitas, 1):
             entrada, salida, demora = v.textos()
-            dorsal = f"  dorsal {v.dorsal}" if v.dorsal else ""
             sale = f"sale {salida}  {demora}" if v.salida else SIN_SALIDA
-            lineas.append(f"  {i:>3}. id {v.id}{dorsal}  entra {entrada}  {sale}")
+            ids = f"  (id {v.ids_texto})" if v.dorsal else ""
+            lineas.append(f"  {i:>3}. {v.nombre}  entra {entrada}  {sale}{ids}")
         return "\n".join(lineas)
 
     def exportar_csv(self, ruta: Path) -> Path:
         """Una fila por persona, para Excel en espanol (; coma decimal y utf-8-sig).
+        dorsal vacio = no se leyo su marcador. ids: ids del seguidor separados por espacio.
         demora_s: segundos con 3 decimales; vacia si no salio."""
         ruta = Path(ruta)
         ruta.parent.mkdir(parents=True, exist_ok=True)
         with open(ruta, "w", newline="", encoding=CODIFICACION_CSV) as f:
             w = csv.writer(f, delimiter=SEPARADOR_CSV)
-            w.writerow(["n", "id", "dorsal", "fecha", "hora_entrada", "hora_salida", "demora_s"])
+            w.writerow(["n", "dorsal", "ids", "fecha", "hora_entrada", "hora_salida", "demora_s"])
             for i, v in enumerate(self.visitas, 1):
                 salida = hora_ms(v.salida).replace(".", ",") if v.salida else ""
                 demora = f"{v.demora.total_seconds():.3f}".replace(".", ",") if v.salida else ""
-                w.writerow([i, v.id, v.dorsal, v.entrada.strftime("%Y-%m-%d"),
+                w.writerow([i, v.dorsal, v.ids_texto, v.entrada.strftime("%Y-%m-%d"),
                             hora_ms(v.entrada).replace(".", ","), salida, demora])
         return ruta
 

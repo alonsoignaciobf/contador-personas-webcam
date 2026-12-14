@@ -114,8 +114,8 @@ def test_pdf_de_marcadores(tmp_path):
     assert "7" in paginas[0].extract_text() and "8" in paginas[1].extract_text()
 
 
-def test_completar_dorsales_al_cerrar_y_lista_de_revision():
-    from contador_personas import completar_dorsales
+def test_cerrar_con_dorsales_y_lista_de_revision():
+    from contador_personas import cerrar_con_dorsales
     from registro import RegistroPersonas
     reg = RegistroPersonas(("entra", "sale"))
     reg.agregar(1, "entra", dorsal="3")       # provisorio: al cruzar solo se habia leido el 3
@@ -124,6 +124,66 @@ def test_completar_dorsales_al_cerrar_y_lista_de_revision():
     v.agregar(1, (3,))
     for _ in range(3):
         v.agregar(1, (7,))                    # despues de cruzar se leyo bien varias veces
-    cambios, revisar = completar_dorsales(reg, v)
-    assert cambios == 1 and reg.visitas[0].dorsal == "7"
-    assert len(revisar) == 2 and "7 x3, 3 x1" in revisar[0] and "sin lecturas" in revisar[1]
+    final, revisar = cerrar_con_dorsales(reg, v)
+    assert [x.dorsal for x in final.visitas] == ["7", ""]
+    assert final.cruces[0].dorsal == "7"      # el CSV de cruces tambien queda con el dorsal final
+    assert len(revisar) == 2
+    assert "dorsal 7" in revisar[0] and "mas de un marcador" in revisar[0] and "7 x3, 3 x1" in revisar[0]
+    assert "SIN DORSAL" in revisar[1] and "sin lecturas" in revisar[1]
+
+
+def test_cerrar_marca_el_dorsal_heredado():
+    from contador_personas import cerrar_con_dorsales
+    from registro import RegistroPersonas
+    reg = RegistroPersonas(("entra", "sale"))
+    reg.agregar(4, "entra")
+    v = VotacionDorsales()
+    v.agregar(1, (7,))
+    v.heredar(4, 1)
+    final, revisar = cerrar_con_dorsales(reg, v)
+    assert final.visitas[0].dorsal == "7" and "heredado" in revisar[0]
+
+class P:
+    """Persona minima para HerenciaDorsales (caja de 100 px de alto)."""
+    def __init__(self, id_, cx, cy=200, alto=100):
+        self.id, self.x1, self.x2, self.y1, self.y2 = id_, cx - 30, cx + 30, cy - alto / 2, cy + alto / 2
+        self.centro = (cx, cy)
+
+
+def test_herencia_al_perder_a_alguien_a_mitad_de_imagen():
+    from dorsales import HerenciaDorsales
+    v, h = VotacionDorsales(), HerenciaDorsales()
+    v.agregar(1, (7,))
+    h.actualizar([P(1, 300)], (640, 480), v)
+    h.actualizar([], (640, 480), v)                       # tapado 2 detecciones
+    h.actualizar([], (640, 480), v)
+    assert h.actualizar([P(9, 340)], (640, 480), v) == [(9, 1)]
+    voto = v.voto(9)
+    assert (voto.dorsal, voto.heredado_de) == ("7", 1)
+    v.agregar(9, (12,))                                   # sus propias lecturas mandan
+    assert v.dorsal(9) == "12" and v.voto(9).heredado_de is None
+
+
+def test_no_hereda_si_salio_por_el_borde_lejos_o_dudoso():
+    from dorsales import HerenciaDorsales
+    v, h = VotacionDorsales(), HerenciaDorsales()
+    v.agregar(1, (7,))
+    v.agregar(2, (8,))
+    h.actualizar([P(1, 25), P(2, 300)], (640, 480), v)    # 1 toca el borde izquierdo
+    h.actualizar([], (640, 480), v)
+    assert h.actualizar([P(5, 40)], (640, 480), v) == []     # el 1 salio del cuadro: no adivina
+    assert h.actualizar([P(6, 600)], (640, 480), v) == []    # lejos de donde se perdio el 2
+    h2, v2 = HerenciaDorsales(), VotacionDorsales()
+    v2.agregar(1, (7,))
+    h2.actualizar([P(1, 300)], (640, 480), v2)
+    h2.actualizar([], (640, 480), v2)
+    assert h2.actualizar([P(5, 290), P(6, 320)], (640, 480), v2) == []   # dos candidatos: no adivina
+
+
+def test_no_hereda_un_dorsal_que_sigue_visible():
+    from dorsales import HerenciaDorsales
+    v, h = VotacionDorsales(), HerenciaDorsales()
+    v.agregar(1, (7,))
+    v.agregar(3, (7,))
+    h.actualizar([P(1, 300), P(3, 500)], (640, 480), v)
+    assert h.actualizar([P(9, 310), P(3, 500)], (640, 480), v) == []

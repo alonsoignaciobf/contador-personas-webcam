@@ -51,7 +51,7 @@ def test_entrar_y_salir_registra_hora_de_salida_y_demora(tmp_path, opcion):
                     "--modelo", str(MODELO))
     assert re.search(r"^Entraron: 1$", salida, re.M), salida
     assert re.search(r"^Salieron: 1$", salida, re.M), salida
-    fila = re.search(r"^ +1\. id \d+  entra \d\d:\d\d:\d\d\.\d{3}  sale \d\d:\d\d:\d\d\.\d{3}  "
+    fila = re.search(r"^ +1\. sin dorsal \(id \d+\)  entra \d\d:\d\d:\d\d\.\d{3}  sale \d\d:\d\d:\d\d\.\d{3}  "
                      r"(\d+):(\d\d):(\d\d),(\d)$", salida, re.M)
     assert fila, salida
     assert sum(int(g) for g in fila.groups()) > 0, salida
@@ -111,3 +111,18 @@ def test_cruces_validacion_y_tiempos_de_carrera(tmp_path):
     filas = re.findall(r"^ +(\d+) +(\d+) ", salida, re.M)
     assert filas == [("1", "7"), ("2", "25")], salida
     assert "Para revisar a mano: 0" in salida
+
+
+@pytest.mark.skipif(not MODELO.exists(), reason="falta yolov8n.pt en la carpeta del proyecto")
+@pytest.mark.parametrize("opcion", [[], ["--cerca"]], ids=["lejos", "cerca"])
+def test_sale_de_la_imagen_y_vuelve_queda_con_el_mismo_dorsal(tmp_path, opcion):
+    # la persona 7 entra, sale de la imagen y vuelve con id nuevo; su marcador se vuelve a leer
+    # recien despues de cruzar de salida. Al cerrar queda UNA fila: dorsal 7 con entrada y salida.
+    video = tmp_path / "video.mp4"
+    correr("tests/video_sintetico.py", "--vuelve", "--salida", str(video), *opcion)
+    salida = correr("src/contador_personas.py", "--video", str(video), "--sin-ventana", "--sin-pdf", "--exportar",
+                    "--carpeta", str(tmp_path), "--modelo", str(MODELO))
+    (fila,) = leer_csv(tmp_path)
+    assert fila["dorsal"] == "7" and fila["hora_salida"] and fila["demora_s"], salida
+    assert len(fila["ids"].split()) == 2, salida              # dos ids distintos, una sola persona
+    assert "SIN DORSAL" not in salida

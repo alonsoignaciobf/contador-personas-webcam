@@ -21,6 +21,12 @@ cerca de la linea (como si otro corredor lo cubriera justo al cruzar): el
 dorsal se tiene que haber leido antes y quedar pegado al id.
 Esperado: cruces con dorsal 7 (entra), 12 (sale) y 25 (entra).
 
+Con --vuelve hay una sola persona (A, marcador 7) que entra, SALE DE LA IMAGEN por
+la derecha y, 2 s despues, vuelve y cruza de salida. Al volver su marcador esta
+tapado hasta despues de cruzar (solo se ve en la mitad izquierda): el id es nuevo y
+al cruzar todavia no tiene dorsal. Esperado al cerrar: 1 fila, dorsal 7, con entrada
+y salida (en vivo la salida se ignora; se une por dorsal al cerrar).
+
 Uso:
     python tests/video_sintetico.py --salida video_sintetico.mp4
     python tests/video_sintetico.py --cerca --salida video_cerca.mp4
@@ -103,6 +109,8 @@ def main() -> int:
                         help="personas grandes y cortadas abajo, como con la webcam de un notebook")
     parser.add_argument("--ida-vuelta", action="store_true",
                         help="una persona entra y luego sale sin dejar de verse (2 cruces)")
+    parser.add_argument("--vuelve", action="store_true",
+                        help="una persona con marcador entra, sale de la imagen y vuelve a cruzar (tapada)")
     parser.add_argument("--marcadores", action="store_true",
                         help="cada persona lleva un marcador ArUco en el pecho, tapado cerca de la linea")
     args = parser.parse_args()
@@ -116,7 +124,10 @@ def main() -> int:
         frame = np.full((ALTO, ANCHO, 3), COLOR_FONDO, np.uint8)
         cv2.rectangle(frame, (0, 420), (ANCHO, ALTO), (120, 120, 120), -1)  # "piso"
         # C: va hasta cerca de la linea y vuelve (no debe contar)
-        if args.ida_vuelta:
+        if args.vuelve:
+            xa = posicion(t, 0.5, 4.5, -fuera, ANCHO + fuera) or posicion(t, 6.5, 10.5, ANCHO + fuera, -fuera)
+            tramos = [(a, xa, 430 + bajar, MARCADORES[0])]
+        elif args.ida_vuelta:
             # A entra (va hasta x=520 sin salir de la imagen) y despues vuelve y sale por la izquierda
             xa = posicion(t, 0.5, 4.5, -fuera, 520) or posicion(t, 4.5, 6.0, 520, 520) \
                 or posicion(t, 6.0, 10.0, 520, -fuera)
@@ -131,7 +142,8 @@ def main() -> int:
         for recorte, x, y_base, numero in tramos:
             if x is not None:
                 pegar(frame, recorte, x, y_base)
-                if args.marcadores and abs(x - ANCHO / 2) > TAPADO_CERCA_LINEA:
+                visible = x < ANCHO / 2 - TAPADO_CERCA_LINEA if args.vuelve else abs(x - ANCHO / 2) > TAPADO_CERCA_LINEA
+                if (args.marcadores or args.vuelve) and visible:
                     pegar_marcador(frame, numero, x, y_base, recorte.shape[0])
         escritor.write(frame)
     escritor.release()

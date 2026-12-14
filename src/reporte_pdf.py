@@ -13,7 +13,7 @@ from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.lib.units import cm
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
-from registro import RegistroPersonas, hora_ms
+from registro import SIN_DORSAL, RegistroPersonas, hora_ms
 
 # --- Constantes ajustables ---
 CARPETA_REPORTES = "reportes"            # esta en .gitignore
@@ -83,12 +83,14 @@ def generar_pdf(registro: RegistroPersonas, sesion: DatosSesion, ruta: Path) -> 
                        f"Sin salida: {r.sin_salida}", estilos["Normal"]))
     h.append(Spacer(1, 0.2 * cm))
     if registro.visitas:
-        filas = [["N°", "Id", "Dorsal", "Entrada", "Salida", "Demora"]]
-        filas += [[i, v.id, v.dorsal, *v.textos()] for i, v in enumerate(registro.visitas, 1)]
-        h.append(_tabla(filas, [1.3 * cm, 1.5 * cm, 2.2 * cm, 3.3 * cm, 3.3 * cm, 2.8 * cm], (0, 1, 5)))
+        filas = [["N°", "Dorsal", "Entrada", "Salida", "Demora", "Id"]]
+        filas += [[i, v.dorsal or SIN_DORSAL, *v.textos(), v.ids_texto] for i, v in enumerate(registro.visitas, 1)]
+        h.append(_tabla(filas, [1.2 * cm, 2.4 * cm, 3.2 * cm, 3.2 * cm, 2.6 * cm, 2.8 * cm], (0, 4)))
         h.append(Spacer(1, 0.2 * cm))
         h.append(Paragraph("Demora en horas:minutos:segundos,décimas. \"Sin salida\": entró y no se "
-                           "registró su salida antes de cerrar.", estilos["Italic"]))
+                           "registró su salida antes de cerrar. \"Sin dorsal\": no se leyó su marcador "
+                           "(se identifica a mano). Id: número interno del seguidor (referencial).",
+                           estilos["Italic"]))
     else:
         h.append(Paragraph("Nadie entró en esta sesión.", estilos["Normal"]))
 
