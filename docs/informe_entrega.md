@@ -29,7 +29,7 @@ Práctica Profesional I, Ingeniería Civil Informática. Diciembre de 2026.
 - **Del conteo de cruces al registro por persona (11-12).** La primera versión guardaba cada cruce (id, línea, dirección, hora). Para acercarse al cronometraje se cambió a una fila por persona: hora de entrada, hora de salida y demora. Una salida sin entrada previa se ignora. Se quitaron del reporte el resumen por intervalos y por línea, y las tablas del PDF quedaron en blanco y negro.
 - **Lectura de dorsales adelantada desde E8 (11-12).** Con el registro por persona, unir la entrada con la salida por id falla si el id cambia. Un marcador en el dorsal resuelve eso, así que se implementó antes de E7.
 - **E7 con herramientas en vez de una planilla (14-12).** Comparar solo totales esconde errores que se compensan (un cruce perdido y uno de más dan 0 %). Por eso el conteo manual se marca en el mismo PC con su hora y el validador empareja cruce por cruce.
-- **El dorsal como identidad principal (14-12).** El id del seguidor cambia cuando alguien queda tapado o sale de la imagen. Ahora el dorsal manda: un id nuevo hereda el dorsal si se perdió a mitad de imagen con un solo candidato cerca, y al cerrar las filas se rehacen con el dorsal final, así entrada y salida del mismo dorsal quedan juntas. Reporte, panel y CSV muestran primero el dorsal y el id queda como dato secundario.
+- **El dorsal como identidad principal (14-12).** El id del seguidor cambia cuando alguien queda tapado o sale de la imagen. Ahora el dorsal manda: un id nuevo hereda el dorsal si se perdió a mitad de imagen con un solo candidato cerca, y al cerrar las filas se rehacen con el dorsal final, así entrada y salida del mismo dorsal quedan juntas. El id quedó como un número interno del seguidor: la terminal, el panel, el CSV y el PDF muestran solo el dorsal (o "sin dorsal").
 - **E8 como cálculo posterior (14-12).** En vez de un programa con dos líneas en vivo, cada cámara (salida, meta) guarda su CSV de cruces y `tiempos_carrera.py` calcula después. Así una corrección manual en Excel se vuelve a procesar sin perder nada.
 
 ## 3. Decisiones técnicas
@@ -60,7 +60,7 @@ Práctica Profesional I, Ingeniería Civil Informática. Diciembre de 2026.
 | Pruebas automáticas (pytest) | 79 OK en el notebook (versión del 11-12); 114 OK en la nube con E7, E8 y dorsal persistente | 11-12 y 14-12-2026 |
 | Video sintético, conteo | 3 de 3 cruces esperados, a velocidad normal y simulando la webcam (`--tiempo-real`), con personas lejos y cerca de la cámara | `tests/video_sintetico.py` |
 | Video sintético, dorsales | Filas con dorsal 7 y 25 correctos; un dorsal provisorio equivocado al cruzar en grupo se corrige al cerrar y queda en la lista de revisión | `tests/video_sintetico.py --marcadores` |
-| Video sintético, dorsal persistente | La persona 7 sale de la imagen, vuelve con id nuevo y cruza tapada: queda 1 fila con dorsal 7, entrada y salida (ids 1 y 2) | `tests/video_sintetico.py --vuelve` |
+| Video sintético, dorsal persistente | La persona 7 sale de la imagen, vuelve con id interno nuevo y cruza tapada: queda 1 fila con dorsal 7, entrada y salida | `tests/video_sintetico.py --vuelve` |
 | Video sintético, E7 | El CSV de cruces trae los 3 cruces con su dorsal; validación contra un conteo de totales: 0 % de error | Prueba de punta a punta con YOLO |
 | Video sintético, E8 | Con la línea como meta: llegan 7 y luego 25, 0 filas para revisar | Prueba de punta a punta con YOLO |
 | Velocidad de detección | ~2,7 detecciones/s a 320 px; ~0,8 a 640 px | CPU Intel Pentium 5405U (2 núcleos, 4 hilos), sin GPU |
@@ -82,7 +82,7 @@ Los valores de `--confianza` (0,4), `--margen` (0,05) y las constantes de `src/d
 
 ## 5. Privacidad y aspectos a consultar
 
-- El sistema no guarda imágenes, video ni rostros y no hace reconocimiento facial. Solo registra horas, id y, si existe, número de dorsal.
+- El sistema no guarda imágenes, video ni rostros y no hace reconocimiento facial. Solo registra horas de entrada y salida y, si se leyó, el número de dorsal.
 - Desde el 1 de diciembre de 2026 rige en Chile la Ley 21.719 de protección de datos personales. Un dorsal unido a la lista de inscritos identifica a personas, así que en la carrera los resultados son datos personales.
 - Conviene consultar con el profesor guía y la oficina de deportes: autorización para instalar cámaras en el lugar, aviso visible a las personas, aviso en la inscripción de la carrera de que se usarán cámaras para el cronometraje, quién guarda los resultados y por cuánto tiempo. Este informe no es asesoría legal.
 

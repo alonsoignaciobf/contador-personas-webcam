@@ -40,7 +40,7 @@ Es la base de un objetivo mayor: **cronometrar a los corredores de la Gran Corri
 1. **Detección**: YOLOv8n (el modelo más liviano de Ultralytics, corre en CPU) encuentra personas en cada cuadro.
 2. **Seguimiento**: cada persona recibe un id que se mantiene entre cuadros. Por defecto se usa un seguidor propio (`src/reasociar.py`) que une detecciones por cercanía, velocidad y bordes de la imagen, y aguanta detecciones lentas en CPU. También se puede usar ByteTrack (`--seguidor bytetrack`), que funciona mejor con muchos cuadros por segundo.
 3. **Cruce**: cuando el centro de una persona pasa de un lado al otro de la línea virtual se registra un cruce (`entra` o `sale`). Una franja de tolerancia a cada lado de la línea (`--margen`) evita contar varias veces a quien se mueve encima de ella.
-4. **Dorsal**: si la persona lleva un marcador ArUco, se lee solo dentro de su caja y queda asociado a su id por votación, aunque al cruzar quede tapada. **El dorsal es la identidad de la persona**; el id del seguidor es solo un número interno que puede cambiar.
+4. **Dorsal**: si la persona lleva un marcador ArUco, se lee solo dentro de su caja y queda asociado a su id por votación, aunque al cruzar quede tapada. **El dorsal es la identidad de la persona**; el id del seguidor es solo un número interno que puede cambiar y no aparece en pantalla ni en los reportes.
 5. **Registro por persona**: al entrar se abre una fila con la hora de entrada; al salir se completa con la hora de salida y la demora. Una salida de alguien que no entró antes se ignora. Quien entró y no salió antes de cerrar queda "sin salida". Al cerrar, las filas se rehacen con el dorsal final de cada id: entrada y salida del mismo dorsal quedan en una sola fila aunque la persona haya salido de la imagen y vuelto con otro id. Quien nunca mostró su marcador queda "sin dorsal" y se une solo por id.
 6. **Reporte**: al cerrar (ESC) se imprime el resumen en la terminal y se guarda el PDF (tablas en blanco y negro); con `--exportar`, también un CSV.
 
@@ -243,7 +243,7 @@ Otras opciones: `--desfase-salida`, `--sentido-meta`, `--sentido-salida`, `--sin
 ## Privacidad
 
 - **No se guardan imágenes, video ni rostros.** Los cuadros se procesan en memoria y se descartan. No hay reconocimiento facial.
-- Solo se registran horas de entrada y salida, el id del seguidor y, si existe, el número de dorsal.
+- Solo se registran horas de entrada y salida y, si se leyó, el número de dorsal. El id del seguidor es interno y no sale en los reportes.
 - Los reportes (`reportes/`), los datos (`data/`, `*.csv`), los videos y los modelos están excluidos del repositorio por `.gitignore`.
 - En Chile rige desde el 1 de diciembre de 2026 la Ley 21.719 de protección de datos personales. Un dorsal unido a una tabla de inscritos identifica a personas, así que antes de usar el sistema con público hay que avisar en el lugar (letrero), pedir autorización a los responsables del espacio y del evento, y definir quién guarda los resultados y por cuánto tiempo. Esto no es asesoría legal.
 
