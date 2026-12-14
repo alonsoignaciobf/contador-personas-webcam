@@ -22,6 +22,8 @@ __pycache__/
 data/*
 !data/.gitkeep
 *.csv
+# plantillas vacias (solo encabezados) si se suben
+!docs/plantillas/*.csv
 *.mp4
 *.avi
 *.mov

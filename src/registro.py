@@ -11,6 +11,11 @@ dorsal). Reglas:
   - Quien entro y no salio antes de cerrar queda sin hora de salida.
 La persona se reconoce por su dorsal si lo tiene; si no, por el id del seguidor.
 
+Aparte, se guarda la lista de TODOS los cruces tal como pasaron (tambien los
+ignorados), con hora, id, sentido y dorsal. Es la entrada de la validacion
+contra un conteo manual (E7, src/validar_conteo.py) y de los tiempos de
+carrera (E8, src/tiempos_carrera.py).
+
 Las filas viven solo en memoria; solo se escriben a disco si se pide
 exportar (CSV) o generar el reporte (PDF).
 """
@@ -64,6 +69,15 @@ class Visita:
 
 
 @dataclass
+class CruceRegistrado:
+    """Un cruce tal como paso (aunque el registro por persona lo haya ignorado)."""
+    hora: datetime
+    id: int
+    sentido: str
+    dorsal: str = ""
+
+
+@dataclass
 class Resumen:
     entraron: int
     salieron: int
@@ -75,6 +89,7 @@ class RegistroPersonas:
         self.entra, self.sale = sentidos
         self.visitas: list[Visita] = []
         self.ignoradas = 0                  # salidas sin entrada previa (solo se cuentan)
+        self.cruces: list[CruceRegistrado] = []   # todos los cruces, en orden
 
     def _abierta(self, id_: int, dorsal: str) -> Visita | None:
         """La fila sin salida de esta persona: primero por dorsal, si no por id."""
@@ -92,6 +107,9 @@ class RegistroPersonas:
                 dorsal: str = "") -> Visita | None:
         """Registra un cruce. Devuelve la fila creada o cerrada, o None si se ignoro."""
         hora = hora or datetime.now()
+        if direccion not in (self.entra, self.sale):
+            raise ValueError(f"direccion desconocida: {direccion!r}")
+        self.cruces.append(CruceRegistrado(hora, id_, direccion, dorsal))
         abierta = self._abierta(id_, dorsal)
         if direccion == self.entra:
             if abierta:
@@ -107,7 +125,7 @@ class RegistroPersonas:
             if dorsal and not abierta.dorsal:
                 abierta.dorsal = dorsal
             return abierta
-        raise ValueError(f"direccion desconocida: {direccion!r}")
+        return None  # pragma: no cover (direccion ya validada arriba)
 
     def ultimas(self, n: int) -> list[Visita]:
         """Las n filas que cambiaron mas recien (la mas reciente primero)."""
@@ -145,4 +163,17 @@ class RegistroPersonas:
                 demora = f"{v.demora.total_seconds():.3f}".replace(".", ",") if v.salida else ""
                 w.writerow([i, v.id, v.dorsal, v.entrada.strftime("%Y-%m-%d"),
                             hora_ms(v.entrada).replace(".", ","), salida, demora])
+        return ruta
+
+    def exportar_cruces_csv(self, ruta: Path) -> Path:
+        """Un cruce por fila, en orden y sin filtrar (para validar y para tiempos de carrera).
+        Columnas: n;fecha;hora;id;sentido;dorsal. Hora con milisegundos y coma decimal."""
+        ruta = Path(ruta)
+        ruta.parent.mkdir(parents=True, exist_ok=True)
+        with open(ruta, "w", newline="", encoding=CODIFICACION_CSV) as f:
+            w = csv.writer(f, delimiter=SEPARADOR_CSV)
+            w.writerow(["n", "fecha", "hora", "id", "sentido", "dorsal"])
+            for i, c in enumerate(self.cruces, 1):
+                w.writerow([i, c.hora.strftime("%Y-%m-%d"), hora_ms(c.hora).replace(".", ","),
+                            c.id, c.sentido, c.dorsal])
         return ruta

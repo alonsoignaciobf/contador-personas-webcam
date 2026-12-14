@@ -57,8 +57,8 @@ def test_entrar_y_salir_registra_hora_de_salida_y_demora(tmp_path, opcion):
     assert sum(int(g) for g in fila.groups()) > 0, salida
 
 
-def leer_csv(carpeta: Path) -> list[dict]:
-    (ruta,) = carpeta.glob("*.csv")
+def leer_csv(carpeta: Path, cruces: bool = False) -> list[dict]:
+    (ruta,) = carpeta.glob("*_cruces.csv" if cruces else "reporte_*[0-9].csv")
     lineas = ruta.read_text(encoding="utf-8-sig").splitlines()
     cab = lineas[0].split(";")
     return [dict(zip(cab, f.split(";"))) for f in lineas[1:]]
@@ -84,3 +84,4 @@ def test_entrada_y_salida_de_la_misma_persona_con_dorsal(tmp_path):
            "--carpeta", str(tmp_path), "--modelo", str(MODELO))
     (fila,) = leer_csv(tmp_path)
     assert fila["dorsal"] == "7" and fila["hora_salida"] and fila["demora_s"]
+

@@ -4,7 +4,7 @@ imprime el resumen y guarda un reporte PDF.
 Uso tipico (prueba en una puerta):
     python src/contador_personas.py
     python src/contador_personas.py --linea 0,0.6,1,0.6 --sentidos entra,sale
-    python src/contador_personas.py --exportar          # ademas guarda un CSV para Excel
+    python src/contador_personas.py --exportar          # ademas guarda 2 CSV: por persona y cruces
     python src/contador_personas.py --sin-pdf           # no genera el PDF
     python src/contador_personas.py --tamano 416        # detecta mejor de lejos, pero mas lento
     python src/contador_personas.py --margen 0.08       # franja de tolerancia mas ancha junto a la linea
@@ -115,7 +115,8 @@ def crear_parser() -> argparse.ArgumentParser:
     p.add_argument("--sentidos", default=SENTIDOS, help="nombres de entrada y salida: entra,sale")
     p.add_argument("--ultimos", type=int, default=ULTIMAS_PERSONAS, help="personas que muestra el panel")
     p.add_argument("--carpeta", default=CARPETA_REPORTES, help="carpeta donde se guardan PDF y CSV")
-    p.add_argument("--exportar", action="store_true", help="ademas guarda un CSV (apagado por defecto)")
+    p.add_argument("--exportar", action="store_true", help="ademas guarda 2 CSV: uno por persona y otro con todos los cruces "
+                        "(para validar_conteo.py y tiempos_carrera.py). Apagado por defecto")
     p.add_argument("--sin-pdf", action="store_true", help="no genera el reporte PDF al cerrar")
     p.add_argument("--sin-dorsales", action="store_true", help="no busca marcadores ArUco en el dorsal")
     p.add_argument("--diccionario", default=DICCIONARIO, help="diccionario ArUco de los marcadores")
@@ -149,6 +150,10 @@ def completar_dorsales(registro: RegistroPersonas, votacion: VotacionDorsales) -
     imprime al momento del cruce es provisorio. Devuelve (cuantas filas cambiaron, lineas para
     revisar a mano: filas sin dorsal o con lecturas de mas de un marcador)."""
     cambios, revisar = 0, []
+    for c in registro.cruces:                       # la lista de cruces tambien queda con el voto final
+        voto = votacion.voto(c.id)
+        if voto.dorsal:
+            c.dorsal = voto.dorsal
     for v in registro.visitas:
         voto = votacion.voto(v.id)
         if voto.dorsal and voto.dorsal != v.dorsal:
@@ -185,6 +190,8 @@ def guardar_resultados(registro: RegistroPersonas, sesion: DatosSesion, args) ->
     if args.exportar:
         ruta = registro.exportar_csv(carpeta / nombre_archivo(sesion.inicio).replace(".pdf", ".csv"))
         print(f"CSV guardado en: {ruta}")
+        ruta = registro.exportar_cruces_csv(carpeta / nombre_archivo(sesion.inicio).replace(".pdf", "_cruces.csv"))
+        print(f"CSV de cruces guardado en: {ruta}")
 
 
 def main() -> int:

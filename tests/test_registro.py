@@ -109,3 +109,12 @@ def test_exportar_csv_para_excel_en_espanol(tmp_path):
     assert filas[1] == ["1", "1", "", "2026-12-07", "10:02:05,123", "10:04:10,623", "125,500"]
     assert filas[2] == ["2", "2", "", "2026-12-07", "10:03:00,000", "", ""]
     assert len(filas) == 3
+
+
+def test_lista_de_cruces_incluye_los_ignorados(tmp_path):
+    r = registro_ejemplo()
+    assert [(c.id, c.sentido) for c in r.cruces] == [(1, "entra"), (2, "entra"), (1, "sale"), (9, "sale")]
+    lineas = r.exportar_cruces_csv(tmp_path / "c.csv").read_text(encoding="utf-8-sig").splitlines()
+    assert lineas[0] == "n;fecha;hora;id;sentido;dorsal"
+    assert lineas[1] == "1;2026-12-07;10:02:05,123;1;entra;"
+    assert lineas[4] == "4;2026-12-07;10:05:00,000;9;sale;"

@@ -36,17 +36,7 @@ Para terminar: **ESC** en la ventana (o cerrar la ventana, o Ctrl+C en la termin
 
 ## 4. Validar contra un conteo manual (E7)
 
-1. Mientras corre el programa, otra persona anota a mano a cada persona que entra y su hora, y la hora en que sale (con un cronómetro o en papel).
-2. Al cerrar, compara con la tabla "Entradas y salidas por persona" del PDF.
-3. Anota los resultados:
-
-| | Manual | Sistema |
-|---|---|---|
-| Entraron | | |
-| Salieron | | |
-| Demora de cada persona (s) | | |
-
-Error de conteo: `|sistema − manual| / manual × 100 %`; error de demora: diferencia en segundos por persona. Reporta el error medido tal cual, junto con las condiciones (luz, ubicación de la cámara, si pasaban en grupo). Los valores de `--confianza` y la ubicación de la línea son puntos de partida, no están calibrados: ajústalos según lo que midas.
+El protocolo completo está en [`docs/validacion.md`](validacion.md): se corre el contador con `--exportar`, otra persona marca cada cruce con `python src/conteo_manual.py` (mismo PC, mismo reloj) y al final `python src/validar_conteo.py` calcula el error por sentido, los cruces perdidos y los contados de más. Reporta el error medido tal cual, junto con las condiciones (luz, ubicación de la cámara, si pasaban en grupo).
 
 ## 5. Problemas frecuentes
 
