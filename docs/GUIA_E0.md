@@ -1,5 +1,7 @@
 # E0 — Repositorio y entorno
 
+> Guía de la etapa E0 tal como se usó al comenzar. El repositorio partió privado y hoy es público; la instalación vigente está resumida en el [README](../README.md).
+
 ## 1. Objetivo
 
 Dejar el proyecto listo para trabajar: carpeta con estructura ordenada, entorno virtual con OpenCV + Ultralytics (PyTorch CPU), `.gitignore` que impide subir videos, imágenes, modelos y CSV, y el primer commit subido a un repo **privado** en GitHub, firmado solo con tu correo noreply.

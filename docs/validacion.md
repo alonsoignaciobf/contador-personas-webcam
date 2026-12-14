@@ -1,6 +1,6 @@
 # E7: validar el contador contra un conteo manual
 
-Objetivo: medir cuánto se equivoca el contador en un lugar real (por ejemplo, la puerta del Lab CIM), comparando sus cruces con lo que anota una persona en el mismo momento. El resultado es un **error medido**, no un valor supuesto.
+Objetivo: medir cuánto se equivoca el contador en un lugar real (por ejemplo, la puerta de una sala), comparando sus cruces con lo que anota una persona en el mismo momento. El resultado es un **error medido**, no un valor supuesto.
 
 ## Herramientas
 
@@ -11,7 +11,7 @@ Objetivo: medir cuánto se equivoca el contador en un lugar real (por ejemplo, l
 | `src/validar_conteo.py` | Compara los dos CSV y reporta el error por sentido y en total. |
 | `docs/plantillas/conteo_manual_plantilla.csv` | Plantilla vacía (`n;fecha;hora;sentido;nota`) para anotar a mano en Excel si no se usa `conteo_manual.py`. |
 
-## Protocolo (puerta del lab)
+## Protocolo (puerta de una sala)
 
 1. **Permiso y aviso** como en `docs/prueba_lab.md` (no se graban imágenes ni video).
 2. Ubicar la cámara y la línea (ver `docs/prueba_lab.md`). Cruzar una vez para revisar que el sentido sale bien.
@@ -20,7 +20,7 @@ Objetivo: medir cuánto se equivoca el contador en un lugar real (por ejemplo, l
    # Terminal 1: el contador
    python src/contador_personas.py --exportar
    # Terminal 2: quien cuenta a mano aprieta e / s en cada cruce
-   python src/conteo_manual.py --nota "puerta lab, prueba 1"
+   python src/conteo_manual.py --nota "puerta, prueba 1"
    ```
    Así las dos listas tienen el mismo reloj. Quien cuenta mira la puerta, no la pantalla, y marca cuando la persona **cruza la línea** (no cuando aparece).
 4. Duración sugerida: 20 a 30 minutos o al menos 30 cruces por sentido (con pocos cruces un error porcentual dice poco).
@@ -60,7 +60,7 @@ total           4         2       2    66,7 %     66,7 %
 
 El total da 0 % de error pero hubo 2 perdidos y 2 de más: por eso se reporta también el emparejado.
 
-## Resultados medidos (llenar en el lab)
+## Resultados medidos (llenar en la prueba)
 
 | Prueba | Fecha y hora | Lugar / condiciones | Cruces manual (entra / sale) | Error entra | Error sale | Sensibilidad total | Precisión total |
 |---|---|---|---|---|---|---|---|

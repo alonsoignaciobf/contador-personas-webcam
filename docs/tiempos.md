@@ -75,5 +75,5 @@ Inscritos sin llegada registrada: 1 (41)
 
 - Un corredor que la cámara vio (dorsal leído) pero cuyo cruce no se registró **no aparece solo**: hay que agregarlo a mano en el CSV (con la hora vacía para que se estime). Pendiente: que el contador anote también "dorsal visto sin cruce" con su última hora.
 - El disparo se marca a mano: la reacción de quien aprieta la tecla se suma a todos los tiempos de esa distancia (igual para todos).
-- El notebook actual (~2–3 detecciones/s) no alcanza para una meta con grupos grandes: para la carrera hace falta un PC más potente (ver memoria del proyecto y `docs/dorsales.md`).
+- El notebook actual (~2–3 detecciones/s) no alcanza para una meta con grupos grandes: para la carrera hace falta un PC más potente. Medido en el notebook de desarrollo (Intel Pentium 5405U, sin GPU): ~2,7 detecciones/s a 320 px y ~0,8 a 640 px.
 - Privacidad: solo dorsales y horas. Publicar resultados con nombres requiere la autorización de la organización (Ley 21.719).
