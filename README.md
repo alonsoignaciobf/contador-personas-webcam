@@ -1,6 +1,6 @@
 # Contador de personas con webcam
 
-Sistema de visión por computador en Python que, con **una webcam común y sin chips**, registra **quién entra y quién sale** por una línea virtual, **a qué hora** (con milisegundos) y **cuánto se demoró** entre la entrada y la salida. Al cerrar genera un **reporte PDF** con una fila por persona y, si se pide, un CSV para Excel.
+Sistema de visión por computador en Python que, con **una webcam común y sin chips**, registra **quién entra y quién sale** por una línea virtual, **a qué hora** (con milisegundos) y **cuánto se demoró** entre la entrada y la salida. Al cerrar genera un **reporte PDF** con una fila por dorsal y, si se pide, un CSV para Excel.
 
 Es la base de un objetivo mayor: **cronometrar a los corredores de la Gran Corrida UBB (3 km y 6 km)** con webcams en la partida y en la meta, identificando a cada corredor por un marcador impreso en su dorsal.
 
@@ -31,7 +31,7 @@ Es la base de un objetivo mayor: **cronometrar a los corredores de la Gran Corri
 ## Cómo funciona
 
 ```
- webcam ──► detección (YOLOv8n) ──► seguimiento (id) ──► cruce de línea ──► registro por persona ──► PDF / CSV
+ webcam ──► detección (YOLOv8n) ──► seguimiento (id) ──► cruce de línea ──► registro por dorsal ──► PDF / CSV
               │                        │                    │                    ▲
               │                        └── dorsal ArUco ────┴── votación ────────┘
               └── en un hilo aparte: la ventana se ve fluida aunque la detección sea lenta
@@ -41,7 +41,7 @@ Es la base de un objetivo mayor: **cronometrar a los corredores de la Gran Corri
 2. **Seguimiento**: cada persona recibe un id que se mantiene entre cuadros. Por defecto se usa un seguidor propio (`src/reasociar.py`) que une detecciones por cercanía, velocidad y bordes de la imagen, y aguanta detecciones lentas en CPU. También se puede usar ByteTrack (`--seguidor bytetrack`), que funciona mejor con muchos cuadros por segundo.
 3. **Cruce**: cuando el centro de una persona pasa de un lado al otro de la línea virtual se registra un cruce (`entra` o `sale`). Una franja de tolerancia a cada lado de la línea (`--margen`) evita contar varias veces a quien se mueve encima de ella.
 4. **Dorsal**: si la persona lleva un marcador ArUco, se lee solo dentro de su caja y queda asociado a su id por votación, aunque al cruzar quede tapada. **El dorsal es la identidad de la persona**; el id del seguidor es solo un número interno que puede cambiar y no aparece en pantalla ni en los reportes.
-5. **Registro por persona**: al entrar se abre una fila con la hora de entrada; al salir se completa con la hora de salida y la demora. Una salida de alguien que no entró antes se ignora. Quien entró y no salió antes de cerrar queda "sin salida". Al cerrar, las filas se rehacen con el dorsal final de cada id: entrada y salida del mismo dorsal quedan en una sola fila aunque la persona haya salido de la imagen y vuelto con otro id. Quien nunca mostró su marcador queda "sin dorsal" y se une solo por id.
+5. **Registro por dorsal**: una fila por dorsal, con su primera entrada, su última salida y la demora. Una salida de un dorsal que no entró antes se ignora. Quien entró y no salió antes de cerrar queda "sin salida". Si la persona sale de la imagen y vuelve, apenas se le vuelve a leer el marcador sus cruces pasan a su fila. Un cruce sin marcador leído **no crea fila**: solo se cuenta aparte ("cruces sin dorsal") y va a la lista de revisión.
 6. **Reporte**: al cerrar (ESC) se imprime el resumen en la terminal y se guarda el PDF (tablas en blanco y negro); con `--exportar`, también un CSV.
 
 ## Arquitectura
@@ -60,7 +60,7 @@ Un archivo por tema, con los parámetros ajustables como constantes al inicio de
 | `src/linea.py` | Geometría del cruce y franja de tolerancia |
 | `src/reasociar.py` | Seguidor simple: ids estables con pocos FPS |
 | `src/hilo_deteccion.py` | Detección en un hilo aparte con el cuadro más reciente |
-| `src/registro.py` | Filas por persona (entrada, salida, demora) y CSV |
+| `src/registro.py` | Una fila por dorsal (entrada, salida, demora) y CSV |
 | `src/dorsales.py` | Lectura de marcadores ArUco por persona y votación del dorsal |
 | `src/generar_marcadores.py` | PDF A4 con marcadores para imprimir |
 | `src/reporte_pdf.py` | Reporte PDF de la sesión |
@@ -119,7 +119,7 @@ Se cierra con **ESC** (o la X de la ventana, o Ctrl+C). El reporte queda en `rep
 | `--sentidos a,b` | `entra,sale` | Nombre de cada sentido; el primero es la entrada (hacia donde apunta la flecha) |
 | `--ultimos N` | `5` | Personas que muestra el panel |
 | `--carpeta ruta` | `reportes` | Dónde se guardan PDF y CSV |
-| `--exportar` | apagado | Guarda también dos CSV: uno por persona y `*_cruces.csv` con todos los cruces |
+| `--exportar` | apagado | Guarda también dos CSV: uno por dorsal y `*_cruces.csv` con todos los cruces |
 | `--sin-pdf` | apagado | No genera el PDF |
 | `--sin-dorsales` | apagado | No busca marcadores ArUco |
 | `--diccionario` | `DICT_5X5_1000` | Diccionario ArUco de los marcadores (0 a 999) |
@@ -129,7 +129,7 @@ Se cierra con **ESC** (o la X de la ventana, o Ctrl+C). El reporte queda en `rep
 
 ## Qué entrega el programa
 
-**En pantalla:** la imagen con las cajas y el dorsal de cada persona (`sin dorsal` si aún no se lee su marcador), la línea con una flecha hacia la entrada y un panel con FPS de video y de detección, cuántos están adentro, cuántos entraron y salieron, y las últimas personas por dorsal (`D7`, o `sin dorsal`).
+**En pantalla:** la imagen con las cajas (todas del mismo color) y el dorsal de cada persona (`sin dorsal` si aún no se lee su marcador), la línea con una flecha hacia la entrada y un panel con FPS de video y de detección, cuántos están adentro, cuántos entraron y salieron, los últimos dorsales (`D7`) y cuántos cruces van sin dorsal.
 
 **En la terminal**, cada cruce al momento y un resumen al cerrar:
 
@@ -139,28 +139,29 @@ Entraron: 2
 Salieron: 1
 Sin salida: 1
     1. dorsal 7  entra 10:15:02.481  sale 10:16:10.115  0:01:07,6
-    2. sin dorsal  entra 10:15:40.902  sin salida
+    2. dorsal 12  entra 10:15:40.902  sin salida
+Cruces sin dorsal leido (no registrados): entra 1, sale 0
 ```
 
-**PDF** (`reportes/`): datos de la sesión (fecha, inicio, fin, duración, fuente de video) y una tabla N° / Dorsal / Entrada / Salida / Demora, en blanco y negro.
+**PDF** (`reportes/`): datos de la sesión (fecha, inicio, fin, duración, fuente de video) y una tabla N° / Dorsal / Entrada / Salida / Demora (una fila por dorsal) y la cantidad de cruces sin dorsal, en blanco y negro.
 
-**CSV** (con `--exportar`), para Excel en español (`;`, coma decimal, `utf-8-sig`). El de personas:
+**CSV** (con `--exportar`), para Excel en español (`;`, coma decimal, `utf-8-sig`). El de dorsales:
 
 ```
 n;dorsal;fecha;hora_entrada;hora_salida;demora_s        (ilustración referencial)
 1;7;2026-12-09;10:15:02,481;10:16:10,115;67,634
-2;;2026-12-09;10:15:40,902;;
+2;12;2026-12-09;10:15:40,902;;
 ```
 
 y `reporte_<fecha>_cruces.csv` con cada cruce (`n;fecha;hora;sentido;dorsal`), que es la entrada de la validación (E7) y del cronometraje (E8).
 
 ## Dorsales con marcador ArUco
 
-Cada corredor lleva un marcador ArUco impreso (adelante y atrás). El programa lo busca **solo dentro de la caja de cada persona**, cuenta cada lectura como un voto para su id y, al cerrar, recalcula el dorsal de cada fila con todas las lecturas e imprime una **lista para revisar a mano** (filas "SIN DORSAL", dorsales heredados sin confirmar o lecturas dudosas).
+Cada corredor lleva un marcador ArUco impreso (adelante y atrás). El programa lo busca **solo dentro de la caja de cada persona**, cuenta cada lectura como un voto para su id y, al cerrar, recalcula el dorsal de cada fila con todas las lecturas e imprime una **lista para revisar a mano** (cruces "SIN DORSAL", dorsales heredados sin confirmar o lecturas dudosas).
 
 **El dorsal no se pierde aunque cambie el id:**
 - Si la persona queda tapada a mitad de la imagen y reaparece con id nuevo, el id nuevo **hereda** el dorsal cuando hay un solo candidato cerca de donde se perdió.
-- Si sale de la imagen y vuelve, no hereda nada (podría ser otra persona): se le vuelve a leer el marcador y, al cerrar, su entrada y su salida quedan en una sola fila.
+- Si sale de la imagen y vuelve, no hereda nada (podría ser otra persona): se le vuelve a leer el marcador y, apenas se lee, su entrada y su salida quedan en su fila.
 - No se usa la cara (privacidad) ni la ropa (en la carrera todos usan la misma polera): **solo el marcador**.
 
 **Recomendación práctica:** que el marcador se lea **antes** de cruzar. Marcador grande, adelante y atrás, impreso en papel mate sin recortar el margen blanco; cámara mirando a la gente antes de la línea; línea lejos de los bordes de la imagen; `--leer-cada 1` (por defecto).
@@ -252,7 +253,7 @@ Otras opciones: `--desfase-salida`, `--sentido-meta`, `--sentido-salida`, `--sin
 **Limitaciones conocidas**
 
 - En CPU de notebook la detección es lenta (ver tabla). Si una persona avanza más de ~0,8 veces su altura entre dos detecciones, el seguidor puede darle un id nuevo.
-- Sin marcador leído, entrada y salida se unen por id: si el id cambia entre medio (oclusión, salir del cuadro), la salida se pierde, la entrada queda "sin salida" y la fila va a revisión como "SIN DORSAL". Con marcador leído, el dorsal une las filas.
+- Sin marcador leído no hay forma de saber quién es: el cruce no crea fila, se cuenta como "sin dorsal" y va a revisión. No se usa la cara ni la ropa (en la carrera todos usan la misma polera).
 - Personas en grupo apretado se tapan entre sí y pueden no contarse.
 - `--confianza`, `--margen` y las constantes de `src/dorsales.py` son valores de partida, no calibrados.
 - Los diccionarios ArUco de OpenCV llegan a 2.320 marcadores distintos (`DICT_APRILTAG_36h10`); una carrera de ~4.000 corredores necesita separar por distancia u otra estrategia.

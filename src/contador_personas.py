@@ -152,16 +152,15 @@ def cerrar_con_dorsales(registro: RegistroPersonas, votacion: VotacionDorsales
     """Al cerrar: rehace todas las filas con el dorsal FINAL de cada id (todas sus lecturas,
     tambien las de despues de cruzar, y lo heredado). Asi se unen la entrada y la salida del
     mismo dorsal aunque el id haya cambiado (p. ej. salio de la imagen y volvio). Devuelve el
-    registro nuevo y la lista para revisar a mano: filas SIN DORSAL, dorsal heredado (no se
+    registro nuevo y la lista para revisar a mano: cruces SIN DORSAL, dorsal heredado (no se
     volvio a leer) o con lecturas de otro marcador."""
     final = registro.reconstruir(votacion.dorsal)
-    revisar = []
+    revisar = [f"  {hora_ms(c.hora)}  {c.sentido:<5}  SIN DORSAL: cruce sin marcador leido (no tiene fila)"
+               for c in final.cruces if not c.dorsal]
     for v in final.visitas:
         votos = [votacion.voto(i) for i in v.ids]
         lecturas = votacion.lecturas_de(v.ids)
-        if not v.dorsal:
-            motivo = "SIN DORSAL: no se leyo su marcador, identificar a mano"
-        elif all(x.heredado_de is not None for x in votos if x.dorsal):
+        if all(x.heredado_de is not None for x in votos if x.dorsal):
             motivo = "dorsal heredado (se perdio y no se volvio a leer): confirmar"
         elif any(x.dudoso for x in votos):
             motivo = "lecturas de mas de un marcador: confirmar"
@@ -187,9 +186,11 @@ def anotar_cruce(registro: RegistroPersonas, id_: int, direccion: str, hora: dat
     """Pasa el cruce al registro e imprime en la terminal lo que paso con el."""
     v = registro.agregar(id_, direccion, hora, dorsal)
     texto = f"{hora_ms(hora)}  {'dorsal ' + dorsal if dorsal else 'sin dorsal'}  {direccion}"
-    if v is None:
+    if not dorsal:
+        print(f"{texto}  (no se registra hasta leer su marcador)")
+    elif v is None:
         print(f"{texto}  (ignorado: sin entrada previa)" if direccion == registro.sale
-              else f"{texto}  (ignorado: ya estaba adentro)")
+              else f"{texto}  (ya habia entrado: vale la primera entrada)")
     elif v.salida:
         print(f"{texto}  demora {demora_texto(v.demora)}")
     else:

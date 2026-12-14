@@ -125,11 +125,11 @@ def test_cerrar_con_dorsales_y_lista_de_revision():
     for _ in range(3):
         v.agregar(1, (7,))                    # despues de cruzar se leyo bien varias veces
     final, revisar = cerrar_con_dorsales(reg, v)
-    assert [x.dorsal for x in final.visitas] == ["7", ""]
+    assert [x.dorsal for x in final.visitas] == ["7"]   # el sin dorsal no tiene fila
     assert final.cruces[0].dorsal == "7"      # el CSV de cruces tambien queda con el dorsal final
     assert len(revisar) == 2
-    assert "dorsal 7" in revisar[0] and "mas de un marcador" in revisar[0] and "7 x3, 3 x1" in revisar[0]
-    assert "SIN DORSAL" in revisar[1] and "sin lecturas" in revisar[1]
+    assert "SIN DORSAL" in revisar[0] and "entra" in revisar[0]
+    assert "dorsal 7" in revisar[1] and "mas de un marcador" in revisar[1] and "7 x3, 3 x1" in revisar[1]
 
 
 def test_cerrar_marca_el_dorsal_heredado():

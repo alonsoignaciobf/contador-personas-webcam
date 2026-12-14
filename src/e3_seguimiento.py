@@ -71,7 +71,7 @@ def dibujar_seguidas(frame, personas: list[PersonaSeguida], mostrar_id: bool = T
     """Caja y centro de cada persona; con mostrar_id=False no escribe el id (el contador
     muestra el dorsal en su lugar)."""
     for p in personas:
-        color = color_id(p.id)
+        color = color_id(p.id) if mostrar_id else (0, 200, 0)    # sin id: todas del mismo color
         cv2.rectangle(frame, (p.x1, p.y1), (p.x2, p.y2), color, 2)
         cx, cy = map(int, p.centro)
         cv2.circle(frame, (cx, cy), 4, color, -1)

@@ -18,10 +18,11 @@ def registro_con(n):
     r = RegistroPersonas(("entra", "sale"))
     for i in range(n):
         entra = INICIO + timedelta(seconds=10 * i, milliseconds=i)
-        r.agregar(i + 1, "entra", entra)
+        r.agregar(i + 1, "entra", entra, str(100 + i))
         if i % 2 == 0:
-            r.agregar(i + 1, "sale", entra + timedelta(seconds=90, milliseconds=500))
-    r.agregar(999, "sale", INICIO)          # salida sin entrada: no debe aparecer
+            r.agregar(i + 1, "sale", entra + timedelta(seconds=90, milliseconds=500), str(100 + i))
+    r.agregar(999, "sale", INICIO, "999")   # salida sin entrada: no debe aparecer
+    r.agregar(998, "entra", INICIO)         # sin dorsal: solo se cuenta
     return r
 
 
@@ -40,7 +41,7 @@ def test_pdf_con_personas(tmp_path):
     assert ruta.read_bytes().startswith(b"%PDF")
     texto = texto_pdf(ruta)
     for esperado in ["Reporte de entradas y salidas", "Datos de la sesión", "webcam 0",
-                     "Entradas y salidas por persona", "Entraron: 12", "Salieron: 6", "Sin salida: 6",
+                     "Entradas y salidas por dorsal", "Cruces sin dorsal leído (no registrados): entra 1, sale 0", "Entraron: 12", "Salieron: 6", "Sin salida: 6",
                      "Entrada", "Salida", "Demora", "Dorsal", "0:01:30,5", "sin salida", "Página 1"]:
         assert esperado in texto, esperado
     assert "999" not in texto
@@ -51,7 +52,7 @@ def test_pdf_con_personas(tmp_path):
 
 def test_pdf_sin_personas(tmp_path):
     ruta = generar_pdf(RegistroPersonas(), sesion(), tmp_path / "vacio.pdf")
-    assert "Nadie entró en esta sesión" in texto_pdf(ruta)
+    assert "Ningún dorsal entró en esta sesión" in texto_pdf(ruta)
 
 
 def test_pdf_largo_varias_paginas(tmp_path):

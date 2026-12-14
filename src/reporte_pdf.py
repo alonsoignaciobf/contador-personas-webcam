@@ -13,7 +13,7 @@ from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.lib.units import cm
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
-from registro import SIN_DORSAL, RegistroPersonas, hora_ms
+from registro import RegistroPersonas, hora_ms
 
 # --- Constantes ajustables ---
 CARPETA_REPORTES = "reportes"            # esta en .gitignore
@@ -78,21 +78,23 @@ def generar_pdf(registro: RegistroPersonas, sesion: DatosSesion, ruta: Path) -> 
              ["Fuente de video", sesion.fuente]]
     h += [Paragraph("Datos de la sesión", estilos["Heading2"]), _tabla(datos, [5 * cm, 11 * cm])]
 
-    h.append(Paragraph("Entradas y salidas por persona", estilos["Heading2"]))
+    h.append(Paragraph("Entradas y salidas por dorsal", estilos["Heading2"]))
     h.append(Paragraph(f"Entraron: {r.entraron} &nbsp;&nbsp; Salieron: {r.salieron} &nbsp;&nbsp; "
                        f"Sin salida: {r.sin_salida}", estilos["Normal"]))
+    if r.sin_dorsal_entra or r.sin_dorsal_sale:
+        h.append(Paragraph(f"Cruces sin dorsal leído (no registrados): entra {r.sin_dorsal_entra}, "
+                           f"sale {r.sin_dorsal_sale}", estilos["Normal"]))
     h.append(Spacer(1, 0.2 * cm))
     if registro.visitas:
         filas = [["N°", "Dorsal", "Entrada", "Salida", "Demora"]]
-        filas += [[i, v.dorsal or SIN_DORSAL, *v.textos()] for i, v in enumerate(registro.visitas, 1)]
+        filas += [[i, v.dorsal, *v.textos()] for i, v in enumerate(registro.visitas, 1)]
         h.append(_tabla(filas, [1.3 * cm, 2.8 * cm, 3.6 * cm, 3.6 * cm, 3.0 * cm], (0, 4)))
         h.append(Spacer(1, 0.2 * cm))
-        h.append(Paragraph("Demora en horas:minutos:segundos,décimas. \"Sin salida\": entró y no se "
-                           "registró su salida antes de cerrar. \"Sin dorsal\": no se leyó su marcador "
-                           "(se identifica a mano).",
-                           estilos["Italic"]))
+        h.append(Paragraph("Una fila por dorsal: primera entrada y última salida. Demora en "
+                           "horas:minutos:segundos,décimas. \"Sin salida\": entró y no se registró su "
+                           "salida antes de cerrar.", estilos["Italic"]))
     else:
-        h.append(Paragraph("Nadie entró en esta sesión.", estilos["Normal"]))
+        h.append(Paragraph("Ningún dorsal entró en esta sesión.", estilos["Normal"]))
 
     h.append(Spacer(1, 0.4 * cm))
     h.append(Paragraph("El registro es automático (detección y seguimiento por software) y no ha sido "

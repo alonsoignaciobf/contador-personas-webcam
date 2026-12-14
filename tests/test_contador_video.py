@@ -24,18 +24,24 @@ def correr(*args: str) -> str:
 @pytest.mark.skipif(not MODELO.exists(), reason="falta yolov8n.pt en la carpeta del proyecto")
 @pytest.mark.parametrize("opcion, velocidad", [([], []), (["--cerca"], []), (["--cerca"], ["--tiempo-real"])],
                          ids=["lejos", "cerca", "cerca-tiempo-real"])
-def test_registra_entradas_y_ignora_salida_sin_entrada(tmp_path, opcion, velocidad):
-    # El video tiene 2 personas que entran y 1 que solo sale (no entro antes): esa salida
-    # se ignora. "cerca-tiempo-real" se comporta como la webcam: salta cuadros si la
-    # deteccion no alcanza (por eso el modelo se precalienta antes de empezar).
+def test_registra_dorsales_y_cuenta_aparte_los_sin_dorsal(tmp_path, opcion, velocidad):
+    # El video tiene 2 personas que entran y 1 que solo sale. Sin marcadores nadie tiene
+    # dorsal: no hay filas, pero los 3 cruces se cuentan aparte. Con marcadores: 7 y 25
+    # entran y la salida del 12 (no entro antes) se ignora. "cerca-tiempo-real" se comporta
+    # como la webcam: salta cuadros si la deteccion no alcanza.
     video = tmp_path / "video.mp4"
     correr("tests/video_sintetico.py", "--salida", str(video), *opcion)
+    salida = correr("src/contador_personas.py", "--video", str(video), "--sin-ventana", "--sin-pdf",
+                    "--modelo", str(MODELO), *velocidad)
+    assert re.search(r"^Entraron: 0$", salida, re.M), salida
+    assert "Cruces sin dorsal leido (no registrados): entra 2, sale 1" in salida
+    correr("tests/video_sintetico.py", "--marcadores", "--salida", str(video), *opcion)
     salida = correr("src/contador_personas.py", "--video", str(video), "--sin-ventana", "--sin-pdf",
                     "--modelo", str(MODELO), *velocidad)
     assert re.search(r"^Entraron: 2$", salida, re.M), salida
     assert re.search(r"^Salieron: 0$", salida, re.M), salida
     assert re.search(r"^Sin salida: 2$", salida, re.M), salida
-    assert len(re.findall(r"^\d\d:\d\d:\d\d\.\d{3}  sin dorsal  sale  \(ignorado: sin entrada previa\)$",
+    assert len(re.findall(r"^\d\d:\d\d:\d\d\.\d{3}  dorsal 12  sale  \(ignorado: sin entrada previa\)$",
                           salida, re.M)) == 1, salida
 
 
@@ -46,12 +52,12 @@ def test_entrar_y_salir_registra_hora_de_salida_y_demora(tmp_path, opcion):
     # con su hora de entrada, su hora de salida y la demora. Sin --tiempo-real la demora
     # depende de lo rapido que el PC procese el video, por eso solo se pide que sea > 0.
     video = tmp_path / "video.mp4"
-    correr("tests/video_sintetico.py", "--ida-vuelta", "--salida", str(video), *opcion)
+    correr("tests/video_sintetico.py", "--ida-vuelta", "--marcadores", "--salida", str(video), *opcion)
     salida = correr("src/contador_personas.py", "--video", str(video), "--sin-ventana", "--sin-pdf",
                     "--modelo", str(MODELO))
     assert re.search(r"^Entraron: 1$", salida, re.M), salida
     assert re.search(r"^Salieron: 1$", salida, re.M), salida
-    fila = re.search(r"^ +1\. sin dorsal  entra \d\d:\d\d:\d\d\.\d{3}  sale \d\d:\d\d:\d\d\.\d{3}  "
+    fila = re.search(r"^ +1\. dorsal 7  entra \d\d:\d\d:\d\d\.\d{3}  sale \d\d:\d\d:\d\d\.\d{3}  "
                      r"(\d+):(\d\d):(\d\d),(\d)$", salida, re.M)
     assert fila, salida
     assert sum(int(g) for g in fila.groups()) > 0, salida

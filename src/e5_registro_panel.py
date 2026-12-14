@@ -45,14 +45,15 @@ def dibujar_panel(frame, registro: RegistroPersonas, fps: float, n_ultimos: int,
     fps_txt = f"FPS {fps:.1f}" if fps_deteccion is None else f"FPS video {fps:.1f} | deteccion {fps_deteccion:.1f}"
     r = registro.resumen()
     renglones = [fps_txt, f"ADENTRO: {r.sin_salida}", f"Entraron {r.entraron} | Salieron {r.salieron}",
-                 "Ultimas personas (entra > sale  demora):"]
+                 "Ultimos dorsales (entra > sale  demora):"]
     for v in registro.ultimas(n_ultimos):
         entrada, salida, demora = v.textos()
         salida = salida[:8] if v.salida else "adentro"        # sin milisegundos para que quepa
-        quien = f"D{v.dorsal}" if v.dorsal else "sin dorsal"
-        renglones.append(f"  {quien}  {entrada[:8]} > {salida}  {demora}".rstrip())
+        renglones.append(f"  D{v.dorsal}  {entrada[:8]} > {salida}  {demora}".rstrip())
     if len(renglones) == 4:
         renglones.append("  (nadie todavia)")
+    if r.sin_dorsal_entra or r.sin_dorsal_sale:
+        renglones.append(f"Sin dorsal: entra {r.sin_dorsal_entra} | sale {r.sin_dorsal_sale}")
 
     alto_renglon = 22
     alto = 10 + alto_renglon * len(renglones)

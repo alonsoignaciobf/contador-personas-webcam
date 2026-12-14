@@ -18,9 +18,9 @@ El **dorsal** es lo que identifica a la persona; el id del seguidor es solo un n
 | Situación | Qué hace el programa |
 |---|---|
 | Queda **tapada a mitad de la imagen** (grupo) y reaparece con id nuevo | El id nuevo **hereda** el dorsal si aparece cerca de donde se perdió (hasta ~15 detecciones después) y hay **un solo** candidato. Si después se lee su marcador, manda la lectura. Queda en la revisión como "dorsal heredado" si nunca se confirmó. |
-| **Sale de la imagen** y vuelve | No hereda nada al volver (podría ser otra persona). Se le **vuelve a leer** el marcador, y apenas se lee, sus filas se rehacen: la entrada y la salida del mismo dorsal quedan en **una sola fila**, aunque la salida haya pasado antes de la lectura. |
-| Dos ids distintos con el mismo dorsal | Una sola fila. |
-| **Nunca** se leyó su marcador | No hay forma de saber su dorsal: la fila queda **"sin dorsal"** y en la lista de revisión ("SIN DORSAL: identificar a mano"). Se une solo por id. |
+| **Sale de la imagen** y vuelve | No hereda nada al volver (podría ser otra persona). Se le **vuelve a leer** el marcador, y apenas se lee, sus cruces pasan a su fila (la terminal avisa "reconocido de nuevo"), aunque haya cruzado antes de la lectura. |
+| El mismo dorsal entra y sale varias veces | **Una sola fila por dorsal**: primera entrada y última salida. |
+| **Nunca** se leyó su marcador | No hay forma de saber su dorsal: el cruce **no crea fila**; se cuenta aparte ("cruces sin dorsal") y va a la lista de revisión con su hora. |
 
 No se usa la cara (prohibido en este proyecto y dato sensible) ni la ropa (en la carrera todos usan la misma polera): **solo el marcador**. Para que no se pierda, lo importante es que el marcador **se lea antes de cruzar**: marcador grande, adelante y atrás, cámara antes de la línea y `--leer-cada 1` (por defecto).
 
