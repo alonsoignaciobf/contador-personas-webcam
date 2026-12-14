@@ -57,9 +57,6 @@ def generar_pdf(ruta: Path, numeros: list[int], lado_cm: float, por_hoja: int, d
             c.drawImage(str(img), x, y, lado, lado)
             c.setFont("Helvetica-Bold", 28)
             c.drawCentredString(ancho / 2, y - 1.4 * cm, str(numero))
-            c.setFont("Helvetica", 8)
-            c.drawCentredString(ancho / 2, y0 + 0.6 * cm,
-                                f"Marcador de prueba {diccionario} - imprimir al 100 % - dejar el margen blanco")
     c.save()
     return ruta
 
