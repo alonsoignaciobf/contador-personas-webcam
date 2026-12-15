@@ -84,7 +84,7 @@ class Resultado:
                       key=lambda x: x.posicion)
 
     def revision(self) -> list[Llegada]:
-        return [x for x in self.llegadas if x.motivo or x.estado == ESTIMADA]
+        return [x for x in self.llegadas if x.motivo or x.estado != LEIDO]
 
     @property
     def hay_neto(self) -> bool:
@@ -164,7 +164,8 @@ def calcular(meta: list[Fila], disparos: dict[str, float], inscritos: dict[str, 
              salida: list[Fila] | None = None, sentido_meta: str = SENTIDO_META,
              sentido_salida: str = SENTIDO_SALIDA, desfase_salida: float = 0.0) -> Resultado:
     """Arma la clasificacion. Las filas de meta sin sentido se aceptan (agregadas a mano)."""
-    llegadas = [Llegada(f.linea, f.dorsal, f.hora) for f in meta if f.sentido in (sentido_meta, "")]
+    llegadas = [Llegada(f.linea, f.dorsal, f.hora, f"{ESTIMADA} ({f.metodo})" if f.metodo else LEIDO)
+                for f in meta if f.sentido in (sentido_meta, "")]
     interpolar_horas(llegadas)
     partidas: dict[str, float] = {}
     for f in salida or []:

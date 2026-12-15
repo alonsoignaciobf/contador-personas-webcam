@@ -30,6 +30,7 @@ Práctica Profesional I, Ingeniería Civil Informática. Diciembre de 2026.
 - **Lectura de dorsales adelantada desde E8 (11-12).** Con el registro por persona, unir la entrada con la salida por id falla si el id cambia. Un marcador en el dorsal resuelve eso, así que se implementó antes de E7.
 - **E7 con herramientas en vez de una planilla (14-12).** Comparar solo totales esconde errores que se compensan (un cruce perdido y uno de más dan 0 %). Por eso el conteo manual se marca en el mismo PC con su hora y el validador empareja cruce por cruce.
 - **El dorsal como identidad principal (14-12).** El id del seguidor cambia cuando alguien queda tapado o sale de la imagen. Ahora el dorsal manda: un id nuevo hereda el dorsal si se perdió a mitad de imagen con un solo candidato cerca, y al cerrar las filas se rehacen con el dorsal final, así entrada y salida del mismo dorsal quedan juntas. El id quedó como un número interno del seguidor: la terminal, la ventana, el panel, el CSV y el PDF muestran solo el dorsal. A pedido del usuario, el registro quedó con **una fila por dorsal** (primera entrada y última salida); un cruce sin marcador leído no crea fila, solo se cuenta aparte y va a revisión.
+- **Grupos: hora de cruce por marcador (15-12).** En un grupo apretado YOLO pierde personas y su cruce no se registra. Se agregó la búsqueda del marcador en toda la imagen y la estimación de la hora de cruce con las lecturas del marcador antes y después de la línea (o la asignación a un cruce "sin dorsal" cercano). Lo estimado se marca con `*` y va a revisión. Si el marcador nunca se ve, no hay forma de saber quién es (ver `docs/grupos.md`).
 - **E8 como cálculo posterior (14-12).** En vez de un programa con dos líneas en vivo, cada cámara (salida, meta) guarda su CSV de cruces y `tiempos_carrera.py` calcula después. Así una corrección manual en Excel se vuelve a procesar sin perder nada.
 
 ## 3. Decisiones técnicas
@@ -63,6 +64,7 @@ Práctica Profesional I, Ingeniería Civil Informática. Diciembre de 2026.
 | Video sintético, dorsal persistente | La persona 7 sale de la imagen, vuelve con id interno nuevo y cruza tapada: queda 1 fila con dorsal 7, entrada y salida | `tests/video_sintetico.py --vuelve` |
 | Video sintético, E7 | El CSV de cruces trae los 3 cruces con su dorsal; validación contra un conteo de totales: 0 % de error | Prueba de punta a punta con YOLO |
 | Video sintético, E8 | Con la línea como meta: llegan 7 y luego 25, 0 filas para revisar | Prueba de punta a punta con YOLO |
+| Video sintético, grupo de 4 | De frente: antes 2 de 4, ahora 4 de 4 (2 marcadas con `*`). De lado con 70 px entre personas: 3 → 4 de 4. Con 55 y 40 px sigue igual (3 y 1 de 4): esos marcadores nunca se ven | `tests/video_sintetico.py --grupo-frente` / `--grupo` |
 | Velocidad de detección | ~2,7 detecciones/s a 320 px; ~0,8 a 640 px | CPU Intel Pentium 5405U (2 núcleos, 4 hilos), sin GPU |
 | Webcam real (09-12-2026) | 6 cruces reales (3 entradas, 3 salidas); el sistema contó 5, con ids 1 a 7 | 2 personas en una sala, una sentada en una silla con ruedas moviéndose cerca de la línea; webcam integrada del notebook |
 

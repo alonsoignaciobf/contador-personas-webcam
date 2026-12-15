@@ -131,3 +131,17 @@ def test_sale_de_la_imagen_y_vuelve_queda_con_el_mismo_dorsal(tmp_path, opcion):
     (fila,) = leer_csv(tmp_path)
     assert fila["dorsal"] == "7" and fila["hora_salida"] and fila["demora_s"], salida
     assert "SIN DORSAL" not in salida
+
+
+@pytest.mark.skipif(not MODELO.exists(), reason="falta yolov8n.pt en la carpeta del proyecto")
+@pytest.mark.parametrize("video_args, linea", [(["--grupo-frente"], "1,0.6,0,0.6"),
+                                                (["--grupo", "--separacion", "70"], "0.5,0,0.5,1")],
+                         ids=["de-frente", "de-lado"])
+def test_grupo_apretado_todos_los_dorsales_con_hora(tmp_path, video_args, linea):
+    # 4 personas con marcador cruzan juntas. Antes del cruce por marcador se registraban 2 o 3;
+    # ahora las 4 tienen hora de entrada (las que no registro la camara, marcadas como estimadas).
+    video = tmp_path / "video.mp4"
+    correr("tests/video_sintetico.py", *video_args, "--salida", str(video))
+    salida = correr("src/contador_personas.py", "--video", str(video), "--linea", linea, "--sin-ventana",
+                    "--sin-pdf", "--exportar", "--carpeta", str(tmp_path), "--modelo", str(MODELO))
+    assert sorted(f["dorsal"] for f in leer_csv(tmp_path)) == ["12", "25", "3", "7"], salida

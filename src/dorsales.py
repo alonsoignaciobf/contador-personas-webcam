@@ -81,8 +81,18 @@ def marcadores_por_persona(detector, frame, personas: list) -> list[tuple[int, .
     """Para cada persona (con .x1 .y1 .x2 .y2 y .centro) devuelve los numeros de marcador vistos
     en su caja. Si un marcador cae en la caja de dos personas (grupo apretado), se le asigna
     solo a la persona cuyo centro esta mas cerca del marcador."""
+    return leer_en_cuadro(detector, frame, personas, toda_imagen=False)[0]
+
+
+def leer_en_cuadro(detector, frame, personas: list, toda_imagen: bool = True
+                   ) -> tuple[list[tuple[int, ...]], list[tuple[int, tuple[float, float]]]]:
+    """Lee marcadores en la caja de cada persona y, con toda_imagen, tambien en la imagen
+    completa (en un grupo YOLO puede no ver a alguien cuyo marcador si se ve).
+    Devuelve (marcadores de cada persona, avistamientos [(numero, (x, y))] en coordenadas del
+    cuadro, uno por numero). Los avistamientos sirven para la hora de cruce por marcador."""
     alto, ancho = frame.shape[:2]
     candidatos: dict[int, list[tuple[float, int]]] = {}    # numero -> [(distancia, indice persona)]
+    posiciones: dict[int, tuple[float, float]] = {}
     for i, p in enumerate(personas):
         x1, y1, x2, y2 = caja_ampliada(p, ancho, alto)
         if x2 - x1 < 8 or y2 - y1 < 8:
@@ -95,11 +105,15 @@ def marcadores_por_persona(detector, frame, personas: list) -> list[tuple[int, .
             mx, my = x1 + cx / escala, y1 + cy / escala
             dist = ((mx - p.centro[0]) ** 2 + (my - p.centro[1]) ** 2) ** 0.5
             candidatos.setdefault(numero, []).append((dist, i))
+            posiciones.setdefault(numero, (mx, my))
+    if toda_imagen:
+        for numero, centro in leer_marcadores(detector, frame):
+            posiciones.setdefault(numero, centro)
     salida: list[list[int]] = [[] for _ in personas]
     for numero, lista in candidatos.items():
         _, i = min(lista)
         salida[i].append(numero)
-    return [tuple(sorted(m)) for m in salida]
+    return [tuple(sorted(m)) for m in salida], sorted(posiciones.items())
 
 
 def cargar_inscritos(ruta: Path) -> dict[int, str]:

@@ -92,7 +92,10 @@ def generar_pdf(registro: RegistroPersonas, sesion: DatosSesion, ruta: Path) -> 
         h.append(Spacer(1, 0.2 * cm))
         h.append(Paragraph("Una fila por dorsal: primera entrada y última salida. Demora en "
                            "horas:minutos:segundos,décimas. \"Sin salida\": entró y no se registró su "
-                           "salida antes de cerrar.", estilos["Italic"]))
+                           "salida antes de cerrar."
+                           + (" <b>*</b> Hora estimada con el marcador (la persona no se registró sola al "
+                              "cruzar, p. ej. en un grupo): revisar." if registro.estimadas else ""),
+                           estilos["Italic"]))
     else:
         h.append(Paragraph("Ningún dorsal entró en esta sesión.", estilos["Normal"]))
 

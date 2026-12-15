@@ -91,17 +91,18 @@ def test_exportar_csv_para_excel_en_espanol(tmp_path):
     assert ruta.read_bytes().startswith(b"\xef\xbb\xbf")  # BOM de utf-8-sig
     with open(ruta, encoding="utf-8-sig", newline="") as f:
         filas = list(csv.reader(f, delimiter=";"))
-    assert filas[0] == ["n", "dorsal", "fecha", "hora_entrada", "hora_salida", "demora_s"]
-    assert filas[1] == ["1", "7", "2026-12-07", "10:02:05,123", "10:04:10,623", "125,500"]
-    assert filas[2] == ["2", "12", "2026-12-07", "10:03:00,000", "", ""]
+    assert filas[0] == ["n", "dorsal", "fecha", "hora_entrada", "hora_salida", "demora_s",
+                        "metodo_entrada", "metodo_salida"]
+    assert filas[1] == ["1", "7", "2026-12-07", "10:02:05,123", "10:04:10,623", "125,500", "", ""]
+    assert filas[2] == ["2", "12", "2026-12-07", "10:03:00,000", "", "", "", ""]
     assert len(filas) == 3
 
 
 def test_lista_de_cruces_sin_id(tmp_path):
     lineas = registro_ejemplo().exportar_cruces_csv(tmp_path / "c.csv").read_text(encoding="utf-8-sig").splitlines()
-    assert lineas[0] == "n;fecha;hora;sentido;dorsal"
-    assert lineas[1] == "1;2026-12-07;10:02:05,123;entra;7"
-    assert lineas[5] == "5;2026-12-07;10:06:00,000;entra;"
+    assert lineas[0] == "n;fecha;hora;sentido;dorsal;metodo"
+    assert lineas[1] == "1;2026-12-07;10:02:05,123;entra;7;"
+    assert lineas[5] == "5;2026-12-07;10:06:00,000;entra;;"
 
 
 def test_reconstruir_cuando_se_lee_el_marcador_despues():
@@ -114,3 +115,14 @@ def test_reconstruir_cuando_se_lee_el_marcador_despues():
     final = r.reconstruir({1: "7", 5: "7"}.get)      # despues se leyo el 7 en el id 5
     (v,) = final.visitas
     assert (v.dorsal, v.salida, final.resumen().sin_dorsal_sale) == ("7", t(10, 3), 0)
+
+
+def test_hora_estimada_lleva_asterisco_y_metodo(tmp_path):
+    from registro import CruceRegistrado
+    r = RegistroPersonas.desde_cruces([CruceRegistrado(t(10, 0), 1, "entra", "7"),
+                                       CruceRegistrado(t(10, 2), -1, "sale", "7", "marcador")])
+    (v,) = r.visitas
+    assert v.textos() == ("10:00:00.000", "10:02:00.000*", "0:02:00,0") and r.estimadas == 1
+    assert "* hora estimada con el marcador" in r.texto_resumen()
+    filas = r.exportar_csv(tmp_path / "p.csv").read_text(encoding="utf-8-sig").splitlines()
+    assert filas[1].endswith(";;marcador")

@@ -123,6 +123,7 @@ Se cierra con **ESC** (o la X de la ventana, o Ctrl+C). El reporte queda en `rep
 | `--sin-pdf` | apagado | No genera el PDF |
 | `--sin-dorsales` | apagado | No busca marcadores ArUco |
 | `--diccionario` | `DICT_5X5_1000` | Diccionario ArUco de los marcadores (0 a 999) |
+| `--solo-cajas` | apagado | Busca marcadores solo dentro de la caja de cada persona (más liviano). Por defecto también busca en toda la imagen, para no perder gente en grupos |
 | `--leer-cada N` | `1` | Busca marcadores cada N detecciones (para PC lentos) |
 | `--inscritos archivo` | — | CSV `marcador;dorsal` para traducir marcador a número de dorsal |
 | `--sin-ventana` | apagado | Sin ventana (se cierra con Ctrl+C) |
@@ -164,6 +165,8 @@ Cada corredor lleva un marcador ArUco impreso (adelante y atrás). El programa l
 - Si sale de la imagen y vuelve, no hereda nada (podría ser otra persona): se le vuelve a leer el marcador y, apenas se lee, su entrada y su salida quedan en su fila.
 - No se usa la cara (privacidad) ni la ropa (en la carrera todos usan la misma polera): **solo el marcador**.
 
+**Grupos:** si alguien del grupo no se registra al cruzar, su hora se estima con su marcador (leído antes y después de la línea) o se le asigna un cruce "sin dorsal" cercano. Esas horas salen con `*` y van a revisión. Con un grupo sintético de 4 personas pasó de 2–3 a 4 de 4 cuando los marcadores se alcanzan a ver; detalle en [docs/grupos.md](docs/grupos.md).
+
 **Recomendación práctica:** que el marcador se lea **antes** de cruzar. Marcador grande, adelante y atrás, impreso en papel mate sin recortar el margen blanco; cámara mirando a la gente antes de la línea; línea lejos de los bordes de la imagen; `--leer-cada 1` (por defecto).
 
 ```powershell
@@ -191,6 +194,8 @@ python tests/video_sintetico.py --marcadores --salida video_marcadores.mp4
 python src/contador_personas.py --video video_marcadores.mp4       # filas con dorsal 7 y 25
 python tests/video_sintetico.py --vuelve --salida video_vuelve.mp4   # el 7 sale de la imagen y vuelve tapado
 python src/contador_personas.py --video video_vuelve.mp4           # 1 fila: dorsal 7 con entrada y salida
+python tests/video_sintetico.py --grupo-frente --salida video_grupo.mp4      # 4 personas juntas, de frente
+python src/contador_personas.py --video video_grupo.mp4 --linea 1,0.6,0,0.6   # 4 dorsales con hora (* = estimada)
 ```
 
 ## Resultados medidos
@@ -262,7 +267,7 @@ Otras opciones: `--desfase-salida`, `--sentido-meta`, `--sentido-salida`, `--sin
 
 - Hacer la medición real de E7 en una puerta (al menos 30 cruces por sentido) y llenar la tabla de `docs/validacion.md`.
 - Probar marcadores impresos: distancia máxima de lectura, desenfoque al correr, luz de sol.
-- Probar E8 con personas reales; que el contador anote también los dorsales vistos sin cruce registrado.
+- Probar E8 y los grupos con personas reales (los dorsales vistos sin cruce ya se estiman con su marcador, ver `docs/grupos.md`).
 - Equipo más potente o GPU para la carrera; cámara alta en ángulo y, opcionalmente, una segunda cámara.
 - Explorar la cámara estéreo Basler para separar personas en grupo por profundidad.
 - Interfaz simple para la mesa de control (hora del disparo, resultados en vivo, revisión manual, exportar).
@@ -275,6 +280,7 @@ Otras opciones: `--desfase-salida`, `--sentido-meta`, `--sentido-salida`, `--sin
 | [docs/prueba_lab.md](docs/prueba_lab.md) | Guía para una prueba en terreno y problemas frecuentes |
 | [docs/validacion.md](docs/validacion.md) | E7: protocolo de validación contra conteo manual |
 | [docs/tiempos.md](docs/tiempos.md) | E8: tiempos de carrera desde el disparo, por dorsal |
+| [docs/grupos.md](docs/grupos.md) | Grupos: hora de cruce estimada con el marcador cuando pasan varias personas juntas |
 | [docs/dorsales.md](docs/dorsales.md) | Lectura de dorsales con ArUco |
 | [docs/GUIA_E0.md](docs/GUIA_E0.md) | Preparación del repositorio y el entorno (E0) |
 

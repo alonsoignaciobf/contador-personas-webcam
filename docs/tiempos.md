@@ -73,7 +73,7 @@ Inscritos sin llegada registrada: 1 (41)
 
 ## Límites y pendientes conocidos
 
-- Un corredor que la cámara vio (dorsal leído) pero cuyo cruce no se registró **no aparece solo**: hay que agregarlo a mano en el CSV (con la hora vacía para que se estime). Pendiente: que el contador anote también "dorsal visto sin cruce" con su última hora.
+- Un corredor cuyo marcador se vio pero cuyo cruce no se registró (grupos) ahora aparece con hora **estimada** por su marcador (columna `metodo` del CSV de cruces; estado "hora estimada (...)"). Ver `docs/grupos.md`. Si el marcador no se vio nunca, hay que agregarlo a mano en el CSV (con la hora vacía para que se estime por orden).
 - El disparo se marca a mano: la reacción de quien aprieta la tecla se suma a todos los tiempos de esa distancia (igual para todos).
 - El notebook actual (~2–3 detecciones/s) no alcanza para una meta con grupos grandes: para la carrera hace falta un PC más potente. Medido en el notebook de desarrollo (Intel Pentium 5405U, sin GPU): ~2,7 detecciones/s a 320 px y ~0,8 a 640 px.
 - Privacidad: solo dorsales y horas. Publicar resultados con nombres requiere la autorización de la organización (Ley 21.719).

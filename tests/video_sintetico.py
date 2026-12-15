@@ -27,6 +27,18 @@ tapado hasta despues de cruzar (solo se ve en la mitad izquierda): el id es nuev
 al cruzar todavia no tiene dorsal. Esperado al cerrar: 1 fila, dorsal 7, con entrada
 y salida (en vivo la salida se ignora; se une por dorsal al cerrar).
 
+Con --grupo las 4 personas (A=7, B=12, C=3, D=25) cruzan JUNTAS de izquierda a
+derecha, apretadas (cada una se tapa en parte con la de al lado), como un grupo
+llegando a la meta. Los marcadores se ven a ratos (los tapa quien va adelante).
+Esperado: 4 entradas, una por dorsal, con horas de cruce de menos a mas segun el
+orden del grupo (A, B, C, D: la primera es la que va mas a la derecha).
+
+Con --grupo-frente el mismo grupo viene DE FRENTE hacia la camara (bajando en la
+imagen), lado a lado y en parte superpuestas, como con la camara mirando a los
+corredores que llegan. Usar con una linea horizontal que se cruza hacia abajo:
+    --linea 1,0.6,0,0.6   (asi bajar = "entra")
+Esperado: 4 entradas (orden A=7, C=3, B=12, D=25: las de mas adelante primero).
+
 Uso:
     python tests/video_sintetico.py --salida video_sintetico.mp4
     python tests/video_sintetico.py --cerca --salida video_cerca.mp4
@@ -57,6 +69,7 @@ COLOR_FONDO = (170, 175, 180)   # BGR
 MARCADORES = (7, 12, 3, 25)     # con --marcadores: numero de A, B, C y D
 LADO_MARCADOR = 0.12            # lado del marcador como fraccion del alto de la persona
 ALTURA_MARCADOR = 0.62          # centro del marcador: fraccion del alto, medida desde los pies
+SEPARACION_GRUPO = 55           # con --grupo: pixeles entre los centros de dos personas seguidas
 TAPADO_CERCA_LINEA = 90         # pixeles: a menos de esto de la linea (x=320) el marcador no se ve
 
 
@@ -109,6 +122,12 @@ def main() -> int:
                         help="personas grandes y cortadas abajo, como con la webcam de un notebook")
     parser.add_argument("--ida-vuelta", action="store_true",
                         help="una persona entra y luego sale sin dejar de verse (2 cruces)")
+    parser.add_argument("--grupo-frente", action="store_true",
+                        help="4 personas con marcador vienen de frente, lado a lado (usar linea horizontal)")
+    parser.add_argument("--grupo", action="store_true",
+                        help="4 personas con marcador cruzan juntas y apretadas (grupo)")
+    parser.add_argument("--separacion", type=int, default=SEPARACION_GRUPO,
+                        help="con --grupo: pixeles entre una persona y la siguiente")
     parser.add_argument("--vuelve", action="store_true",
                         help="una persona con marcador entra, sale de la imagen y vuelve a cruzar (tapada)")
     parser.add_argument("--marcadores", action="store_true",
@@ -124,7 +143,18 @@ def main() -> int:
         frame = np.full((ALTO, ANCHO, 3), COLOR_FONDO, np.uint8)
         cv2.rectangle(frame, (0, 420), (ANCHO, ALTO), (120, 120, 120), -1)  # "piso"
         # C: va hasta cerca de la linea y vuelve (no debe contar)
-        if args.vuelve:
+        if args.grupo_frente:
+            y = posicion(t, 0.5, 8.5, 150, 700)
+            adelanto = (40, 0, 20, -20)                  # A va mas adelante, luego C, B y D
+            tramos = [] if y is None else sorted(
+                [(r, 170 + k * 100, int(y + adelanto[k]), MARCADORES[k]) for k, r in enumerate((a, b, c, d))],
+                key=lambda tr: tr[2])                    # se dibuja primero el que va mas atras
+        elif args.grupo:
+            base = posicion(t, 0.5, 8.5, -fuera, ANCHO + fuera + 3 * args.separacion)
+            tramos = [] if base is None else [
+                (r, base - k * args.separacion, 430 + bajar + (k % 2) * 12, MARCADORES[k])
+                for k, r in enumerate((a, b, c, d))][::-1]          # se dibuja primero el de atras
+        elif args.vuelve:
             xa = posicion(t, 0.5, 4.5, -fuera, ANCHO + fuera) or posicion(t, 6.5, 10.5, ANCHO + fuera, -fuera)
             tramos = [(a, xa, 430 + bajar, MARCADORES[0])]
         elif args.ida_vuelta:
@@ -135,15 +165,20 @@ def main() -> int:
         else:
             tramos = None
         xc = posicion(t, 0.0, 3.0, -60, 270) or posicion(t, 3.0, 6.0, 270, -60)
-        tramos = tramos or [(a, posicion(t, 0.5, 5.0, -fuera, ANCHO + fuera), 430 + bajar, MARCADORES[0]),
+        tramos = tramos if tramos is not None else [(a, posicion(t, 0.5, 5.0, -fuera, ANCHO + fuera), 430 + bajar, MARCADORES[0]),
                   (b, posicion(t, 5.5, 9.5, ANCHO + fuera, -fuera), 440 + bajar, MARCADORES[1]),
                   (c, xc, 425 + bajar, MARCADORES[2]),
                   (d, posicion(t, 9.5, 13.5, -fuera, ANCHO + fuera), 435 + bajar, MARCADORES[3])]
         for recorte, x, y_base, numero in tramos:
             if x is not None:
                 pegar(frame, recorte, x, y_base)
-                visible = x < ANCHO / 2 - TAPADO_CERCA_LINEA if args.vuelve else abs(x - ANCHO / 2) > TAPADO_CERCA_LINEA
-                if (args.marcadores or args.vuelve) and visible:
+                if args.grupo or args.grupo_frente:
+                    visible = True                # en el grupo los tapan las demas personas
+                elif args.vuelve:
+                    visible = x < ANCHO / 2 - TAPADO_CERCA_LINEA
+                else:
+                    visible = abs(x - ANCHO / 2) > TAPADO_CERCA_LINEA
+                if (args.marcadores or args.vuelve or args.grupo or args.grupo_frente) and visible:
                     pegar_marcador(frame, numero, x, y_base, recorte.shape[0])
         escritor.write(frame)
     escritor.release()

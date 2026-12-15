@@ -50,8 +50,9 @@ from e1_camara_fps import abrir_fuente, actualizar_fps, ventana_cerrada
 from e2_detectar_personas import detectar_personas
 from dataclasses import replace
 
+from cruces_marcador import ORDEN, TrayectoriasMarcador, combinar
 from dorsales import DICCIONARIO, LEER_CADA_N, HerenciaDorsales, VotacionDorsales, cargar_inscritos, \
-    crear_detector, dibujar_dorsales, marcadores_por_persona
+    crear_detector, dibujar_dorsales, leer_en_cuadro
 from e3_seguimiento import PersonaSeguida, dibujar_seguidas, seguir_personas
 from e4_linea_conteo import dibujar_linea, parsear_sentidos
 from e5_registro_panel import dibujar_panel
@@ -72,6 +73,7 @@ LINEA_RELATIVA = "0.5,0,0.5,1"          # vertical al centro: sentido 1 = izquie
 NOMBRE_LINEA = "entrada"                # nombre interno de la linea (ya no sale en el reporte)
 SENTIDOS = "entra,sale"                 # el primero es la entrada (lado hacia donde apunta la flecha)
 ULTIMAS_PERSONAS = 5
+SEGUNDOS_VISTA = 1.0                    # cada cuanto se recalculan en vivo los cruces estimados por marcador
 NOMBRE_VENTANA = "Contador de personas (ESC para salir)"
 TECLA_ESC = 27
 
@@ -125,42 +127,75 @@ def crear_parser() -> argparse.ArgumentParser:
     p.add_argument("--diccionario", default=DICCIONARIO, help="diccionario ArUco de los marcadores")
     p.add_argument("--leer-cada", type=int, default=LEER_CADA_N,
                    help="buscar marcadores cada N detecciones (subir si el PC va lento)")
+    p.add_argument("--solo-cajas", action="store_true",
+                   help="buscar marcadores solo dentro de la caja de cada persona (mas liviano). Por "
+                        "defecto tambien se busca en toda la imagen, para no perder gente en grupos")
     p.add_argument("--inscritos", help="CSV con columnas marcador;dorsal para traducir marcador a dorsal")
     p.add_argument("--sin-ventana", action="store_true", help="no muestra ventana (salir con Ctrl+C)")
     return p
 
 
 class LectorEnDeteccion:
-    """Agrega a cada persona los marcadores ArUco vistos en su caja. Corre en el hilo de
-    deteccion (justo despues de YOLO) para no trabar la ventana. Lee cada 'cada' detecciones."""
+    """Agrega a cada persona los marcadores ArUco vistos en su caja y, con toda_imagen, busca
+    tambien en la imagen completa (grupos). Corre en el hilo de deteccion (justo despues de
+    YOLO) para no trabar la ventana. Lee cada 'cada' detecciones.
+    Devuelve (personas, avistamientos [(numero, (x, y))])."""
 
-    def __init__(self, diccionario: str, cada: int):
+    def __init__(self, diccionario: str, cada: int, toda_imagen: bool = True):
         self._detector = crear_detector(diccionario)
         self._cada = cada
+        self._toda_imagen = toda_imagen
         self._n = 0
 
-    def __call__(self, frame, personas: list) -> list:
+    def __call__(self, frame, personas: list) -> tuple[list, list]:
         self._n += 1
-        if not personas or (self._n - 1) % self._cada:
-            return personas
-        lecturas = marcadores_por_persona(self._detector, frame, personas)
-        return [replace(p, marcadores=m) for p, m in zip(personas, lecturas)]
+        if (self._n - 1) % self._cada or (not personas and not self._toda_imagen):
+            return personas, []
+        lecturas, avistamientos = leer_en_cuadro(self._detector, frame, personas, self._toda_imagen)
+        return [replace(p, marcadores=m) for p, m in zip(personas, lecturas)], avistamientos
 
 
-def cerrar_con_dorsales(registro: RegistroPersonas, votacion: VotacionDorsales
-                       ) -> tuple[RegistroPersonas, list[str]]:
+def con_marcadores(registro: RegistroPersonas, votacion: VotacionDorsales,
+                   trayectorias: TrayectoriasMarcador | None) -> RegistroPersonas:
+    """Registro con el dorsal final de cada id y, si hay trayectorias de marcadores, con los
+    cruces estimados por marcador (grupos: ver cruces_marcador.py)."""
+    final = registro.reconstruir(votacion.dorsal)
+    if trayectorias is None:
+        return final
+    return RegistroPersonas.desde_cruces(combinar(final.cruces, trayectorias.estimaciones()),
+                                         (registro.entra, registro.sale))
+
+
+def avisar_estimados(antes: RegistroPersonas, despues: RegistroPersonas) -> None:
+    """Imprime los cruces estimados por marcador que aparecieron recien."""
+    vistos = {(c.dorsal, c.sentido, c.metodo) for c in antes.cruces if c.metodo}
+    for c in despues.cruces:
+        if c.metodo and (c.dorsal, c.sentido, c.metodo) not in vistos:
+            como = "dorsal asignado a un cruce sin dorsal" if c.metodo == ORDEN else f"hora estimada ({c.metodo})"
+            print(f"{hora_ms(c.hora)}  dorsal {c.dorsal}  {c.sentido}  ({como})")
+
+
+def cerrar_con_dorsales(registro: RegistroPersonas, votacion: VotacionDorsales,
+                        trayectorias: TrayectoriasMarcador | None = None
+                        ) -> tuple[RegistroPersonas, list[str]]:
     """Al cerrar: rehace todas las filas con el dorsal FINAL de cada id (todas sus lecturas,
     tambien las de despues de cruzar, y lo heredado). Asi se unen la entrada y la salida del
     mismo dorsal aunque el id haya cambiado (p. ej. salio de la imagen y volvio). Devuelve el
     registro nuevo y la lista para revisar a mano: cruces SIN DORSAL, dorsal heredado (no se
     volvio a leer) o con lecturas de otro marcador."""
-    final = registro.reconstruir(votacion.dorsal)
+    final = con_marcadores(registro, votacion, trayectorias)
     revisar = [f"  {hora_ms(c.hora)}  {c.sentido:<5}  SIN DORSAL: cruce sin marcador leido (no tiene fila)"
                for c in final.cruces if not c.dorsal]
+    revisar += [f"  {hora_ms(c.hora)}  {c.sentido:<5}  dorsal {c.dorsal}: "
+                + ("dorsal asignado por cercania en el tiempo (grupo): confirmar" if c.metodo == ORDEN
+                   else f"hora estimada con su marcador ({c.metodo}): confirmar")
+                for c in final.cruces if c.metodo]
     for v in final.visitas:
-        votos = [votacion.voto(i) for i in v.ids]
-        lecturas = votacion.lecturas_de(v.ids)
-        if all(x.heredado_de is not None for x in votos if x.dorsal):
+        ids = [i for i in v.ids if i >= 0]
+        votos = [votacion.voto(i) for i in ids]
+        lecturas = votacion.lecturas_de(ids)
+        con_dorsal = [x for x in votos if x.dorsal]
+        if con_dorsal and all(x.heredado_de is not None for x in con_dorsal):
             motivo = "dorsal heredado (se perdio y no se volvio a leer): confirmar"
         elif any(x.dudoso for x in votos):
             motivo = "lecturas de mas de un marcador: confirmar"
@@ -223,7 +258,8 @@ def main() -> int:
             raise ValueError("--tamano debe ser multiplo de 32 (ej. 320, 416, 640)")
         if args.leer_cada < 1:
             raise ValueError("--leer-cada debe ser al menos 1")
-        lector = None if args.sin_dorsales else LectorEnDeteccion(args.diccionario, args.leer_cada)
+        lector = None if args.sin_dorsales else LectorEnDeteccion(args.diccionario, args.leer_cada,
+                                                                  not args.solo_cajas)
         votacion = VotacionDorsales(inscritos=cargar_inscritos(Path(args.inscritos)) if args.inscritos else None)
         cap = abrir_fuente(args.camara, args.video)
     except (ValueError, RuntimeError, OSError) as e:
@@ -233,7 +269,10 @@ def main() -> int:
     print(f"Cargando modelo {args.modelo} ...")
     modelo = YOLO(args.modelo)
     precalentar(modelo, cap, args.confianza, args.tamano)
-    registro = RegistroPersonas(sentidos)
+    registro = RegistroPersonas(sentidos)    # cruces de la camara (base)
+    vista = registro                         # lo que se muestra: base + cruces estimados por marcador
+    trayectorias = None                      # avistamientos de marcadores (se crea con la linea)
+    t_vista = 0.0
     fuente = Path(args.video).name if args.video else f"webcam {args.camara}"
     inicio = datetime.now()
     linea = None
@@ -261,6 +300,7 @@ def main() -> int:
             if linea is None:
                 alto, ancho = frame.shape[:2]
                 linea = linea_desde_relativa(rel, ancho, alto, NOMBRE_LINEA, sentidos, args.margen)
+                trayectorias = TrayectoriasMarcador(linea, ancho) if lector else None
             detector.enviar(frame.copy(), hora_cuadro)
             if args.video and args.tiempo_real:
                 n_cuadro += 1                # espera hasta la hora del cuadro, como una camara
@@ -270,6 +310,11 @@ def main() -> int:
             nuevo = detector.tomar_resultado()
             if nuevo:
                 personas, hora_detectada = nuevo
+                avistamientos = []
+                if lector:
+                    personas, avistamientos = personas
+                for numero, centro in avistamientos:
+                    trayectorias.agregar(votacion.a_dorsal(numero), centro, hora_detectada)
                 personas = reasociador.actualizar(personas, (ancho, alto))
                 for p in personas:
                     votacion.agregar(p.id, p.marcadores)   # votos antes de ver si cruzo
@@ -292,6 +337,12 @@ def main() -> int:
                         dorsal_al_cruzar[cruce.id] = votacion.dorsal(cruce.id)
                         anotar_cruce(registro, cruce.id, cruce.direccion, hora_detectada,
                                      votacion.dorsal(cruce.id))
+                if not lector:
+                    vista = registro
+                elif time.perf_counter() - t_vista >= SEGUNDOS_VISTA:
+                    nueva = con_marcadores(registro, votacion, trayectorias)
+                    avisar_estimados(vista, nueva)
+                    vista, t_vista = nueva, time.perf_counter()
             fps, t_prev = actualizar_fps(fps, t_prev)
             if args.sin_ventana:
                 continue
@@ -299,7 +350,7 @@ def main() -> int:
             if lector:
                 dibujar_dorsales(frame, personas, votacion)
             dibujar_linea(frame, linea)
-            dibujar_panel(frame, registro, fps, args.ultimos, detector.fps)
+            dibujar_panel(frame, vista, fps, args.ultimos, detector.fps)
             cv2.imshow(NOMBRE_VENTANA, frame)
             if (cv2.waitKey(1) & 0xFF) == TECLA_ESC or ventana_cerrada(NOMBRE_VENTANA):
                 break
@@ -314,7 +365,7 @@ def main() -> int:
             cv2.destroyAllWindows()
         if lector:
             antes = len(registro.visitas)
-            registro, revisar = cerrar_con_dorsales(registro, votacion)
+            registro, revisar = cerrar_con_dorsales(registro, votacion, trayectorias)
             print(f"Filas rehechas al cerrar con el dorsal final de cada id: {antes} -> {len(registro.visitas)}")
             if revisar:
                 print("Filas para revisar a mano:")

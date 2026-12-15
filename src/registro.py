@@ -32,6 +32,7 @@ FORMATO_HORA = "%H:%M:%S.%f"  # se recorta a milisegundos al mostrar
 SEPARADOR_CSV = ";"           # Excel en espanol
 CODIFICACION_CSV = "utf-8-sig"
 SIN_SALIDA = "sin salida"     # texto para quien entro y no salio antes de cerrar
+MARCA_ESTIMADA = "*"          # junto a una hora estimada (no registrada directo por la camara)
 SIN_DORSAL = "sin dorsal"     # texto para quien no se le leyo el marcador
 
 
@@ -54,6 +55,8 @@ class Visita:
     entrada: datetime
     salida: datetime | None = None
     dorsal: str = ""          # se llena cuando se lean los dorsales (ArUco)
+    metodo_entrada: str = ""  # "" = hora de la camara; si no, como se estimo (marcador, orden, extrapolado)
+    metodo_salida: str = ""
     ids: list[int] = field(default_factory=list)   # todos los ids del seguidor de esta fila
 
     def __post_init__(self):
@@ -74,10 +77,12 @@ class Visita:
         return self.salida or self.entrada
 
     def textos(self) -> tuple[str, str, str]:
-        """(entrada, salida, demora) listos para mostrar."""
+        """(entrada, salida, demora) listos para mostrar. Una hora estimada lleva '*'."""
+        entrada = hora_ms(self.entrada) + (MARCA_ESTIMADA if self.metodo_entrada else "")
         if self.salida is None:
-            return hora_ms(self.entrada), SIN_SALIDA, ""
-        return hora_ms(self.entrada), hora_ms(self.salida), demora_texto(self.demora)
+            return entrada, SIN_SALIDA, ""
+        salida = hora_ms(self.salida) + (MARCA_ESTIMADA if self.metodo_salida else "")
+        return entrada, salida, demora_texto(self.demora)
 
 
 @dataclass
@@ -87,6 +92,7 @@ class CruceRegistrado:
     id: int
     sentido: str
     dorsal: str = ""
+    metodo: str = ""        # "" = registrado por la camara; si no, como se estimo (cruces_marcador.py)
 
 
 @dataclass
@@ -111,14 +117,28 @@ class RegistroPersonas:
                 return v
         return None
 
+    @classmethod
+    def desde_cruces(cls, cruces: list[CruceRegistrado], sentidos: tuple[str, str] = SENTIDOS
+                     ) -> "RegistroPersonas":
+        """Registro armado con una lista de cruces (en orden de hora)."""
+        r = cls(sentidos)
+        for c in sorted(cruces, key=lambda c: c.hora):
+            r.agregar(c.id, c.sentido, c.hora, c.dorsal, c.metodo)
+        return r
+
+    @property
+    def estimadas(self) -> int:
+        """Horas de entrada o salida que no vienen directo de la camara."""
+        return sum(bool(v.metodo_entrada) + bool(v.salida and v.metodo_salida) for v in self.visitas)
+
     def agregar(self, id_: int, direccion: str, hora: datetime | None = None,
-                dorsal: str = "") -> Visita | None:
+                dorsal: str = "", metodo: str = "") -> Visita | None:
         """Registra un cruce. Devuelve la fila del dorsal creada o cambiada, o None si el cruce
         no cambio ninguna fila (sin dorsal, ya habia entrado o salio sin entrar)."""
         hora = hora or datetime.now()
         if direccion not in (self.entra, self.sale):
             raise ValueError(f"direccion desconocida: {direccion!r}")
-        self.cruces.append(CruceRegistrado(hora, id_, direccion, dorsal))
+        self.cruces.append(CruceRegistrado(hora, id_, direccion, dorsal, metodo))
         if not dorsal:
             return None                     # sin dorsal: solo queda en la lista de cruces
         fila = self.fila(dorsal)
@@ -127,13 +147,13 @@ class RegistroPersonas:
         if direccion == self.entra:
             if fila:
                 return None                 # ya habia entrado: vale la primera entrada
-            fila = Visita(id_, hora, dorsal=dorsal)
+            fila = Visita(id_, hora, dorsal=dorsal, metodo_entrada=metodo)
             self.visitas.append(fila)
             return fila
         if fila is None:
             self.ignoradas += 1             # salio sin haber entrado: no se registra
             return None
-        fila.salida = hora                  # vale la ultima salida
+        fila.salida, fila.metodo_salida = hora, metodo     # vale la ultima salida
         return fila
 
     def sin_dorsal(self, sentido: str) -> int:
@@ -144,7 +164,8 @@ class RegistroPersonas:
         (dorsal_de_id(id) -> str; si da "", se usa el dorsal que tenia el cruce)."""
         nuevo = RegistroPersonas((self.entra, self.sale))
         for c in self.cruces:
-            nuevo.agregar(c.id, c.sentido, c.hora, dorsal_de_id(c.id) or c.dorsal)
+            nuevo.agregar(c.id, c.sentido, c.hora, (dorsal_de_id(c.id) if c.id >= 0 else "") or c.dorsal,
+                          c.metodo)
         return nuevo
 
     def ultimas(self, n: int) -> list[Visita]:
@@ -171,32 +192,38 @@ class RegistroPersonas:
             entrada, salida, demora = v.textos()
             sale = f"sale {salida}  {demora}" if v.salida else SIN_SALIDA
             lineas.append(f"  {i:>3}. {v.nombre}  entra {entrada}  {sale}")
+        if self.estimadas:
+            lineas.append(f"  ({MARCA_ESTIMADA} hora estimada con el marcador: revisar)")
         return "\n".join(lineas)
 
     def exportar_csv(self, ruta: Path) -> Path:
         """Una fila por dorsal, para Excel en espanol (; coma decimal y utf-8-sig).
+        metodo_*: vacio = hora de la camara; si no, como se estimo (ver cruces_marcador.py).
         demora_s: segundos con 3 decimales; vacia si no salio."""
         ruta = Path(ruta)
         ruta.parent.mkdir(parents=True, exist_ok=True)
         with open(ruta, "w", newline="", encoding=CODIFICACION_CSV) as f:
             w = csv.writer(f, delimiter=SEPARADOR_CSV)
-            w.writerow(["n", "dorsal", "fecha", "hora_entrada", "hora_salida", "demora_s"])
+            w.writerow(["n", "dorsal", "fecha", "hora_entrada", "hora_salida", "demora_s",
+                        "metodo_entrada", "metodo_salida"])
             for i, v in enumerate(self.visitas, 1):
                 salida = hora_ms(v.salida).replace(".", ",") if v.salida else ""
                 demora = f"{v.demora.total_seconds():.3f}".replace(".", ",") if v.salida else ""
                 w.writerow([i, v.dorsal, v.entrada.strftime("%Y-%m-%d"),
-                            hora_ms(v.entrada).replace(".", ","), salida, demora])
+                            hora_ms(v.entrada).replace(".", ","), salida, demora,
+                            v.metodo_entrada, v.metodo_salida if v.salida else ""])
         return ruta
 
     def exportar_cruces_csv(self, ruta: Path) -> Path:
         """Un cruce por fila, en orden y sin filtrar (para validar y para tiempos de carrera).
-        Columnas: n;fecha;hora;sentido;dorsal. Hora con milisegundos y coma decimal."""
+        Columnas: n;fecha;hora;sentido;dorsal;metodo (metodo vacio = camara; si no, hora o dorsal
+        estimados: marcador, orden o extrapolado). Hora con milisegundos y coma decimal."""
         ruta = Path(ruta)
         ruta.parent.mkdir(parents=True, exist_ok=True)
         with open(ruta, "w", newline="", encoding=CODIFICACION_CSV) as f:
             w = csv.writer(f, delimiter=SEPARADOR_CSV)
-            w.writerow(["n", "fecha", "hora", "sentido", "dorsal"])
+            w.writerow(["n", "fecha", "hora", "sentido", "dorsal", "metodo"])
             for i, c in enumerate(self.cruces, 1):
                 w.writerow([i, c.hora.strftime("%Y-%m-%d"), hora_ms(c.hora).replace(".", ","),
-                            c.sentido, c.dorsal])
+                            c.sentido, c.dorsal, c.metodo])
         return ruta

@@ -6,6 +6,7 @@ Formato (Excel en espanol: separador ; y utf-8-sig). Columnas que se usan:
     id       opcional (el id del seguidor)
     dorsal   opcional
     nota     opcional (texto libre)
+    metodo   opcional: vacio = cruce de la camara; marcador / orden / extrapolado = estimado
 Otras columnas (n, fecha, ...) se ignoran. Es logica pura: se prueba en tests/test_cruces_csv.py.
 """
 
@@ -27,6 +28,7 @@ class Fila:
     id: str = ""
     dorsal: str = ""
     nota: str = ""
+    metodo: str = ""           # vacio = cruce de la camara; si no, estimado (marcador, orden, extrapolado)
 
 
 def parsear_hora(texto: str) -> float:
@@ -82,5 +84,5 @@ def leer_cruces(ruta: Path, hora_obligatoria: bool = True) -> list[Fila]:
                 except ValueError as e:
                     raise ValueError(f"{ruta}: fila {n}: {e}") from None
             filas.append(Fila(n, hora, d["sentido"].lower(), d.get("id", ""), d.get("dorsal", ""),
-                              d.get("nota", "")))
+                              d.get("nota", ""), d.get("metodo", "")))
     return filas
