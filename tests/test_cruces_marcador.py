@@ -44,6 +44,15 @@ def test_extrapola_si_se_acercaba_y_desaparecio():
     assert (c.metodo, c.sentido, c.hora) == (EXTRAPOLADO, "entra", s(2))
 
 
+def test_en_vivo_no_extrapola_a_quien_se_acaba_de_ver():
+    t = tray()
+    t.agregar("12", (200, 240), s(0))
+    t.agregar("12", (260, 240), s(1))
+    assert t.estimaciones(ahora=s(2)) == []                          # la camara aun puede verlo cruzar
+    (c,) = t.estimaciones(ahora=s(3))                                # 2 s sin verse: ahora si
+    assert c.metodo == EXTRAPOLADO
+
+
 def test_no_extrapola_si_se_alejaba_o_estaba_lejos():
     t = tray()
     t.agregar("1", (260, 240), s(0))

@@ -30,6 +30,7 @@ VENTANA_S = 4.0            # un cruce estimado y uno registrado del mismo dorsal
 ACERCA_RELATIVO = 0.25     # "se acercaba": ultimo avistamiento a menos de esto (fraccion del ancho) de la linea
 MAX_EXTRAPOLAR_S = 3.0     # no se extrapola un cruce a mas de esto despues del ultimo avistamiento
 MAX_AVISTAMIENTOS = 200    # por dorsal (los mas viejos se descartan)
+SIN_VER_S = 2.0            # en vivo solo se extrapola a quien lleva al menos esto sin verse (sin medir)
 
 MARCADOR = "marcador"      # hora interpolada entre avistamientos a cada lado de la linea
 ORDEN = "orden"            # dorsal asignado a un cruce "sin dorsal" cercano en el tiempo
@@ -107,14 +108,17 @@ class TrayectoriasMarcador:
         sentido = self.linea.sentidos[0] if b.distancia > 0 else self.linea.sentidos[1]
         return CruceEstimado(dorsal, sentido, b.hora + faltan, EXTRAPOLADO)
 
-    def estimaciones(self) -> list[CruceEstimado]:
-        """Cruces por marcador de todos los dorsales; y, para quien no cruzo, la extrapolacion."""
+    def estimaciones(self, ahora: datetime | None = None,
+                     sin_ver_s: float = SIN_VER_S) -> list[CruceEstimado]:
+        """Cruces por marcador de todos los dorsales; y, para quien no cruzo, la extrapolacion.
+        En vivo (con `ahora`) solo se extrapola a quien ya lleva `sin_ver_s` sin verse: si no,
+        se anunciaria un cruce que la camara todavia puede ver. Al cerrar, `ahora` = None."""
         salida = []
         for dorsal, lista in self.avistamientos.items():
             cruces = self._cruces_de(dorsal, lista)
             if cruces:
                 salida += cruces
-            else:
+            elif ahora is None or (lista and (ahora - lista[-1].hora).total_seconds() >= sin_ver_s):
                 extra = self._extrapolar(dorsal, lista)
                 if extra:
                     salida.append(extra)

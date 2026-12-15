@@ -156,13 +156,14 @@ class LectorEnDeteccion:
 
 
 def con_marcadores(registro: RegistroPersonas, votacion: VotacionDorsales,
-                   trayectorias: TrayectoriasMarcador | None) -> RegistroPersonas:
+                   trayectorias: TrayectoriasMarcador | None,
+                   ahora: datetime | None = None) -> RegistroPersonas:
     """Registro con el dorsal final de cada id y, si hay trayectorias de marcadores, con los
-    cruces estimados por marcador (grupos: ver cruces_marcador.py)."""
+    cruces estimados por marcador (grupos: ver cruces_marcador.py). `ahora` solo en vivo."""
     final = registro.reconstruir(votacion.dorsal)
     if trayectorias is None:
         return final
-    return RegistroPersonas.desde_cruces(combinar(final.cruces, trayectorias.estimaciones()),
+    return RegistroPersonas.desde_cruces(combinar(final.cruces, trayectorias.estimaciones(ahora)),
                                          (registro.entra, registro.sale))
 
 
@@ -171,7 +172,7 @@ def avisar_estimados(antes: RegistroPersonas, despues: RegistroPersonas) -> None
     vistos = {(c.dorsal, c.sentido, c.metodo) for c in antes.cruces if c.metodo}
     for c in despues.cruces:
         if c.metodo and (c.dorsal, c.sentido, c.metodo) not in vistos:
-            como = "dorsal asignado a un cruce sin dorsal" if c.metodo == ORDEN else f"hora estimada ({c.metodo})"
+            como = "dorsal asignado a un cruce sin dorsal" if c.metodo == ORDEN else f"hora estimada: {c.metodo}"
             print(f"{hora_ms(c.hora)}  dorsal {c.dorsal}  {c.sentido}  ({como})")
 
 
@@ -340,7 +341,7 @@ def main() -> int:
                 if not lector:
                     vista = registro
                 elif time.perf_counter() - t_vista >= SEGUNDOS_VISTA:
-                    nueva = con_marcadores(registro, votacion, trayectorias)
+                    nueva = con_marcadores(registro, votacion, trayectorias, hora_detectada)
                     avisar_estimados(vista, nueva)
                     vista, t_vista = nueva, time.perf_counter()
             fps, t_prev = actualizar_fps(fps, t_prev)
@@ -366,7 +367,7 @@ def main() -> int:
         if lector:
             antes = len(registro.visitas)
             registro, revisar = cerrar_con_dorsales(registro, votacion, trayectorias)
-            print(f"Filas rehechas al cerrar con el dorsal final de cada id: {antes} -> {len(registro.visitas)}")
+            print(f"Filas al cerrar (dorsales confirmados + horas estimadas): {antes} -> {len(registro.visitas)}")
             if revisar:
                 print("Filas para revisar a mano:")
                 print("\n".join(revisar))
